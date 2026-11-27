@@ -26,6 +26,8 @@ from controllers.upload_controller import upload_router
 from controllers.system_controller import system_router
 from controllers.tools_controller import tools_router
 from controllers.memory_controller import memory_router
+from controllers.code_controller import code_router
+from controllers.feedback_controller import feedback_router
 from controllers.pages_controller import pages_router
 from controllers.auth_controller import auth_router
 from controllers.auth_controller import require_admin
@@ -48,6 +50,8 @@ _RATE_LIMITS = {
     "/api/upload": (10, 60),
     "/api/tools/execute": (60, 60),
     "/api/neural/predict": (60, 60),
+    "/api/code/run": (20, 60),
+    "/api/chat/feedback": (60, 60),
 }
 _RATE_BUCKETS = defaultdict(deque)
 _RATE_LIMIT_LOCK = threading.Lock()
@@ -182,6 +186,8 @@ app.include_router(upload_router)
 app.include_router(system_controller_router := system_router)
 app.include_router(tools_router)
 app.include_router(memory_router)
+app.include_router(code_router)
+app.include_router(feedback_router)
 
 # Health Check Endpoint
 @app.get("/api/health")

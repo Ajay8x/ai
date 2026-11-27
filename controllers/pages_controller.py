@@ -15,6 +15,7 @@ from fastapi.templating import Jinja2Templates
 
 from controllers.auth_controller import get_current_user_from_request
 from ai.neural.intent_classifier import intent_classifier
+from config.config_loader import config
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -130,7 +131,7 @@ async def serve_chat_page(request: Request):
     return templates.TemplateResponse(
         request=request,
         name="pages/chat.html",
-        context={"active_page": "chat"}
+        context={"active_page": "chat", "code_runner_url": config.code_runner_url}
     )
 
 # Retired Routes Redirects

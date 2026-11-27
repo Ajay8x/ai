@@ -20,6 +20,17 @@ class ChatResponse(BaseModel):
     tool_result: Optional[Any] = None
     needs_confirmation: Optional[bool] = False
 
+class CodeRunRequest(BaseModel):
+    code: str = Field(..., min_length=1, max_length=30000)
+    language: str = Field("python", pattern="^(python|py)$")
+    timeout_seconds: int = Field(10, ge=1, le=15)
+
+class AnswerFeedbackRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=10000)
+    response: str = Field(..., min_length=1, max_length=30000)
+    conversation_id: Optional[str] = Field("", max_length=128)
+    feedback: str = Field("like", pattern="^like$")
+
 class UploadRequest(BaseModel):
     filename: str = Field(..., min_length=1, max_length=255, description="Name of the file being uploaded")
     # 15 MB default binary limit plus base64 overhead. The controller applies

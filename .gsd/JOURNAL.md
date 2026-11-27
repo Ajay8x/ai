@@ -141,3 +141,12 @@ Qwen/Safetensors removal and GGUF consolidation (2026-11-09):
 - Restricted the Settings API to `ajax_local` and `ajax_gguf`; stale Safetensors configuration is migrated to GGUF at load time.
 - Updated Brain topology to `22` nodes and `25` edges.
 - `python -m unittest discover -s tests -v` → 25 tests passed; template JavaScript and topology checks passed.
+
+CPU generative LoRA fine-tuning workflow (2026-11-10):
+
+- Added `training/finetune_lora_cpu.py` for CPU-only LoRA adapter training from JSONL instruction/response records.
+- Added `training/merge_lora_adapter.py` to merge the adapter into a HuggingFace base model before GGUF conversion.
+- Added `data/finetune/README.md` with dataset examples and the RAG-versus-fine-tuning guidance.
+- Added optional `transformers`, `datasets`, `peft`, `accelerate`, and `safetensors` dependencies for the training-only workflow; the AJAX runtime remains GGUF-only.
+- Added loader and documentation regression tests. `python -m unittest discover -s tests -v` → 27 tests passed.
+- Both training scripts compile successfully and expose validated `--help` command interfaces.

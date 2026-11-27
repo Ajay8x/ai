@@ -6,6 +6,12 @@ pyttsx3>=2.90,<3.0
 sentence-transformers>=3.0,<4.0
 # Optional local CPU generative model runtime
 llama-cpp-python>=0.3.0
+# Optional CPU LoRA fine-tuning and adapter merge tools
+transformers>=4.40,<5.0
+datasets>=2.18,<4.0
+peft>=0.12,<1.0
+accelerate>=0.30,<2.0
+safetensors>=0.4,<1.0
 # Optional ONNX intent inference and export runtime
 onnx>=1.16,<1.20
 onnxruntime>=1.18,<2.0

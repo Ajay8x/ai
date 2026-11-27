@@ -128,6 +128,8 @@ class AppConfig:
     database_path: str = os.getenv("DATABASE_PATH", os.path.join(DATA_DIR, "ajax.db"))
     host: str = os.getenv("HOST", "127.0.0.1")
     port: int = int(os.getenv("PORT", "8000"))
+    code_runner_host: str = os.getenv("CODE_RUNNER_HOST", "127.0.0.1")
+    code_runner_port: int = int(os.getenv("CODE_RUNNER_PORT", "8001"))
     debug: bool = os.getenv("DEBUG", "false").lower() == "true"
     api_docs_enabled: bool = os.getenv(
         "API_DOCS_ENABLED",
@@ -158,6 +160,10 @@ class AppConfig:
     auto_training_check_interval_seconds: int = max(30, int(os.getenv("AUTO_TRAINING_CHECK_INTERVAL_SECONDS", "300")))
     auto_training_cooldown_seconds: int = max(300, int(os.getenv("AUTO_TRAINING_COOLDOWN_SECONDS", "1800")))
     auto_training_initial_delay_seconds: int = max(5, int(os.getenv("AUTO_TRAINING_INITIAL_DELAY_SECONDS", "30")))
+
+    @property
+    def code_runner_url(self) -> str:
+        return f"http://{self.code_runner_host}:{self.code_runner_port}/run"
 
     def _safe_settings_payload(self) -> Dict[str, Any]:
         """Return only non-secret settings suitable for persistence."""

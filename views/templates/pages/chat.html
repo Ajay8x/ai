@@ -262,6 +262,39 @@
     color: var(--accent-cyan);
     background: rgba(0, 242, 254, 0.08);
 }
+.chat-msg-action-btn.like-action.liked {
+    color: #fbbf24;
+    background: rgba(251, 191, 36, 0.12);
+}
+.code-run-btn {
+    position: absolute;
+    top: 8px;
+    right: 68px;
+    z-index: 2;
+    border: 1px solid rgba(34, 211, 238, 0.38);
+    border-radius: 6px;
+    padding: 4px 8px;
+    background: rgba(8, 20, 31, 0.95);
+    color: #67e8f9;
+    font-size: 11px;
+    font-weight: 700;
+    cursor: pointer;
+}
+.code-run-btn:hover { background: rgba(34, 211, 238, 0.18); color: #fff; }
+.code-run-btn:disabled { opacity: 0.65; cursor: wait; }
+.code-run-output {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    border: 1px solid rgba(34, 211, 238, 0.24);
+    border-radius: 8px;
+    background: rgba(2, 8, 16, 0.88);
+    color: #cbd5e1;
+    font: 12px/1.5 var(--font-mono);
+    white-space: pre-wrap;
+    overflow-x: auto;
+}
+.code-run-output.failed, .code-run-output.timeout, .code-run-output.blocked { border-color: rgba(251, 113, 133, 0.45); color: #fecdd3; }
+.code-run-output.passed { border-color: rgba(52, 211, 153, 0.4); color: #a7f3d0; }
 
 /* Floating Scroll to Bottom Button */
 .scroll-bottom-btn {
@@ -480,6 +513,7 @@
 <script>
     let isFullStreaming = false;
     let fullChatAbortController = null;
+    const CODE_RUNNER_URL = {{ code_runner_url | tojson }};
     const CHAT_UPLOAD_MAX_MB = 15;
     const CHAT_UPLOAD_EXTENSIONS = ['.txt', '.md', '.py', '.json', '.csv', '.yaml', '.yml', '.html', '.js', '.ts', '.css', '.pdf', '.docx'];
     let chatUploadedDocuments = [];
@@ -669,6 +703,7 @@
                     appendFullMsg(role, message.content || '');
                 });
                 attachCodeCopyButtons(feed);
+                attachCodeRunButtons(feed);
                 if (window.hljs) {
                     feed.querySelectorAll('pre code').forEach(block => hljs.highlightElement(block));
                 }
@@ -852,6 +887,50 @@
         window.speakText(contentEl.innerText, lang);
     }
 
+    async function likeAssistantAnswer(button) {
+        if (!button || button.dataset.liked === 'true') return;
+        const row = button.closest('.chat-msg-row');
+        if (!row) return;
+        const previous = row.previousElementSibling;
+        const queryEl = previous ? previous.querySelector('.message-content') : null;
+        const responseEl = row.querySelector('.message-content');
+        const query = queryEl ? queryEl.innerText.trim() : '';
+        const response = responseEl ? (responseEl.dataset.feedbackText || responseEl.innerText).trim() : '';
+        if (!query || !response) {
+            if (window.showToast) window.showToast('This answer is not ready to like yet.', 'warning');
+            return;
+        }
+
+        button.disabled = true;
+        const original = button.innerHTML;
+        button.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Saving';
+        try {
+            const token = localStorage.getItem('ajax_session_token');
+            const headers = { 'Content-Type': 'application/json' };
+            if (token) headers.Authorization = 'Bearer ' + token;
+            const result = await fetch('/api/chat/feedback', {
+                method: 'POST',
+                headers,
+                body: JSON.stringify({
+                    query,
+                    response,
+                    conversation_id: window.ajaxState ? window.ajaxState.getConversationId() : '',
+                    feedback: 'like'
+                })
+            });
+            const payload = await result.json().catch(() => ({}));
+            if (!result.ok || !payload.success) throw new Error(payload.detail || 'Could not save feedback.');
+            button.dataset.liked = 'true';
+            button.classList.add('liked');
+            button.innerHTML = '<i class="fa-solid fa-thumbs-up"></i> Liked';
+            if (window.showToast) window.showToast('Liked answer saved for future training.', 'success');
+        } catch (error) {
+            button.disabled = false;
+            button.innerHTML = original;
+            if (window.showToast) window.showToast(error.message || 'Feedback could not be saved.', 'error');
+        }
+    }
+
     function attachCodeCopyButtons(targetDiv) {
         if (!targetDiv) return;
         targetDiv.querySelectorAll('pre').forEach(pre => {
@@ -871,6 +950,63 @@
             };
             pre.appendChild(btn);
         });
+    }
+
+    function attachCodeRunButtons(targetDiv) {
+        if (!targetDiv) return;
+        targetDiv.querySelectorAll('pre code').forEach(codeEl => {
+            const pre = codeEl.closest('pre');
+            if (!pre || pre.querySelector('.code-run-btn')) return;
+            const languageMatch = (codeEl.className || '').match(/language-([\w+-]+)/i);
+            const language = languageMatch ? languageMatch[1].toLowerCase() : '';
+            const likelyPython = /(?:^|\n)\s*(?:import\s+(?:tkinter|math|time)|from\s+\w+\s+import|def\s+\w+\s*\(|print\s*\(|if\s+__name__\s*==)/.test(codeEl.textContent || '');
+            if (language && !['python', 'py'].includes(language)) return;
+            if (!language && !likelyPython) return;
+
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.className = 'code-run-btn';
+            button.innerHTML = '<i class="fa-solid fa-play"></i> Run';
+            button.title = 'Run this Python code safely';
+            button.onclick = () => runCodeBlock(button, codeEl);
+            pre.appendChild(button);
+        });
+    }
+
+    async function runCodeBlock(button, codeEl) {
+        if (!button || !codeEl) return;
+        const pre = codeEl.closest('pre');
+        const oldOutput = pre && pre.parentElement ? pre.parentElement.querySelector('.code-run-output') : null;
+        if (oldOutput) oldOutput.remove();
+        button.disabled = true;
+        button.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Running';
+        try {
+            const response = await fetch(CODE_RUNNER_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ code: codeEl.textContent || '', language: 'python', timeout_seconds: 10 })
+            });
+            const result = await response.json().catch(() => ({}));
+            if (!response.ok) throw new Error(result.detail || `Runner returned HTTP ${response.status}`);
+            const output = document.createElement('pre');
+            output.className = `code-run-output ${result.status || 'failed'}`;
+            const parts = [];
+            if (result.status === 'passed') parts.push('✓ Code finished successfully.');
+            if (result.stdout) parts.push(`stdout:\n${result.stdout}`);
+            if (result.stderr) parts.push(`stderr:\n${result.stderr}`);
+            if (result.error) parts.push(result.error);
+            if (result.duration_ms !== undefined) parts.push(`\nTime: ${result.duration_ms} ms`);
+            output.textContent = parts.join('\n') || 'Code finished with no output.';
+            if (pre && pre.parentElement) pre.parentElement.appendChild(output);
+        } catch (error) {
+            const output = document.createElement('pre');
+            output.className = 'code-run-output failed';
+            output.textContent = `Runner error: ${error.message}`;
+            if (pre && pre.parentElement) pre.parentElement.appendChild(output);
+        } finally {
+            button.disabled = false;
+            button.innerHTML = '<i class="fa-solid fa-play"></i> Run';
+        }
     }
 
     async function sendFullChatMessage() {
@@ -945,6 +1081,7 @@
                             const parsed = JSON.parse(dataStr);
                             if (parsed.token) {
                                 fullResponse += parsed.token;
+                                aiMsgDiv.dataset.feedbackText = fullResponse;
                                 if (window.renderMarkdown) {
                                     aiMsgDiv.innerHTML = window.renderMarkdown(fullResponse);
                                 } else if (window.marked) {
@@ -969,6 +1106,7 @@
             ind.textContent = 'Ready';
             loadSessions();
             attachCodeCopyButtons(aiMsgDiv);
+            attachCodeRunButtons(aiMsgDiv);
 
             // Highlight any newly generated code blocks
             if (window.hljs) {
@@ -1014,6 +1152,9 @@
                     <button class="chat-msg-action-btn" onclick="speakMessageContent(this)" title="Read aloud">
                         <i class="fa-solid fa-volume-high"></i> Listen
                     </button>
+                    <button class="chat-msg-action-btn like-action" onclick="likeAssistantAnswer(this)" title="Like and save this answer for training">
+                        <i class="fa-regular fa-thumbs-up"></i> Like
+                    </button>
                 </div>
             `;
         }
@@ -1034,6 +1175,7 @@
         scrollToBottom();
 
         const contentTarget = row.querySelector('.message-content');
+        if (contentTarget && !isUser) contentTarget.dataset.feedbackText = content || '';
         return contentTarget || row;
     }
 

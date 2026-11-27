@@ -7,6 +7,7 @@ AJAX AI is a local-first autonomous assistant with a FastAPI web dashboard, mult
 - **Merged neural intent catalog:** 92 active intent classes with English, Hindi, and Hinglish examples. Overlapping labels were merged while keeping their useful training phrases.
 - **Local AI brain:** AJAX GGUF generation plus the AJAX Native PyTorch neural router. The Settings page exposes AJAX-local choices only.
 - **Local model runtime:** AJAX Chat Core uses the bundled quantized `.gguf` model. The intent classifier can use the exported `.onnx` graph through ONNX Runtime, with safe PyTorch fallback.
+- **CPU generative fine-tuning:** LoRA adapter training is available for a temporary local HuggingFace base model. After training, merge the adapter and export the merged model back to GGUF for AJAX runtime use.
 - **Chat and voice:** streamed chat, session history, browser voice typing, optional speech output, and safe tool execution.
 - **RAG document questions:** upload a document from the Chat paperclip or from **Documents & RAG**, index it, and ask questions with source-grounded retrieval.
 - **System tools:** diagnostics, hardware telemetry, web search, calculations, reminders, notes, file search, and other guarded workflows.
@@ -62,6 +63,35 @@ python training/export_intent_onnx.py
 
 The ONNX graph is exported from the current `models/ajax_neural_intent.pt` checkpoint and uses the same `models/vocab_metadata.json` labels. Set `NEURAL_INFERENCE_BACKEND=auto`, `pytorch`, or `onnx` in `.env`. Chat Studio now uses **AJAX Chat Core · GGUF 1.7B** as the single local generative model, while the Neural Router remains active before every response.
 
+### CPU LoRA fine-tuning
+
+Install the optional training packages:
+
+```powershell
+python -m pip install -r requirements-optional.txt
+```
+
+Prepare `data/finetune/chat_dataset.jsonl` using the format in [`data/finetune/README.md`](data/finetune/README.md), then run LoRA training against a local HuggingFace/Safetensors base model:
+
+```powershell
+python training/finetune_lora_cpu.py `
+  --model-path models/base-hf-model `
+  --dataset data/finetune/chat_dataset.jsonl `
+  --output-dir models/adapters/ajax_chat_core_lora `
+  --epochs 1
+```
+
+Merge the adapter before conversion to GGUF:
+
+```powershell
+python training/merge_lora_adapter.py `
+  --base-model models/base-hf-model `
+  --adapter-dir models/adapters/ajax_chat_core_lora `
+  --output-dir models/finetuned/ajax_chat_core_hf
+```
+
+The merge script leaves a HuggingFace model folder ready for llama.cpp's `convert_hf_to_gguf.py`. The finished GGUF can replace `models/ajax-native-1.7b-q4_k_m.gguf`; the running AJAX app does not train from chat answers automatically.
+
 On Windows, double-click [`start_ajax_ai.bat`](start_ajax_ai.bat). To stop the source server, double-click [`kill_ajax_ai.bat`](kill_ajax_ai.bat).
 
 ## Portable Windows EXE
@@ -115,7 +145,7 @@ Ai full 3.0/
 ├── ai/rag/                     # Document parsing, chunking, and retrieval
 ├── models/                     # Neural checkpoint, vocabulary, and local GGUF
 ├── data/                       # Intent corpus, database, and runtime data
-├── training/                   # Training and evaluation scripts
+├── training/                   # Intent training, CPU LoRA, and evaluation scripts
 ├── tests/                      # Automated regression tests
 ├── build_ajax_ai.bat           # Build portable Windows folder
 ├── start_ajax_ai.bat           # Start source installation
