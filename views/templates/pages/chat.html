@@ -923,7 +923,7 @@
             button.dataset.liked = 'true';
             button.classList.add('liked');
             button.innerHTML = '<i class="fa-solid fa-thumbs-up"></i> Liked';
-            if (window.showToast) window.showToast('Liked answer saved for future training.', 'success');
+            if (window.showToast) window.showToast('Liked answer saved to feedback history.', 'success');
         } catch (error) {
             button.disabled = false;
             button.innerHTML = original;
@@ -1152,7 +1152,7 @@
                     <button class="chat-msg-action-btn" onclick="speakMessageContent(this)" title="Read aloud">
                         <i class="fa-solid fa-volume-high"></i> Listen
                     </button>
-                    <button class="chat-msg-action-btn like-action" onclick="likeAssistantAnswer(this)" title="Like and save this answer for training">
+                    <button class="chat-msg-action-btn like-action" onclick="likeAssistantAnswer(this)" title="Like and save this answer">
                         <i class="fa-regular fa-thumbs-up"></i> Like
                     </button>
                 </div>
