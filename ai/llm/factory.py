@@ -756,10 +756,37 @@ class LocalRuleBasedFallbackProvider(BaseLLMProvider):
             )
             rag_marker = "--- RETRIEVED USER DOCUMENTS ---"
             if rag_marker in system_msg:
-                resp = system_msg.split(rag_marker, 1)[1]
-                if "--- TARGET RESPONSE LANGUAGE ---" in resp:
-                    resp = resp.split("--- TARGET RESPONSE LANGUAGE ---", 1)[0]
-                resp = resp.strip()
+                raw_rag = system_msg.split(rag_marker, 1)[1]
+                if "--- TARGET RESPONSE LANGUAGE ---" in raw_rag:
+                    raw_rag = raw_rag.split("--- TARGET RESPONSE LANGUAGE ---", 1)[0]
+                raw_rag = raw_rag.strip()
+                if raw_rag:
+                    # Strip internal [1] citation headers from raw chunks
+                    clean_blocks = []
+                    for block in raw_rag.split("\n\n---\n\n"):
+                        lines = block.strip().splitlines()
+                        if lines and lines[0].startswith("["):
+                            lines = lines[1:]
+                        body = "\n".join(lines).strip()
+                        if body:
+                            clean_blocks.append(body)
+                    combined_rag = "\n\n".join(clean_blocks[:2]).strip() or raw_rag
+
+                    # Extract exact requested contact fields when asked directly
+                    if any(w in user_lower for w in ("phone", "mobile", "number", "contact")) and not any(w in user_lower for w in ("email", "mail")):
+                        phones = re.findall(r'(?:\+?\d[\d ()-]{8,}\d)', combined_rag)
+                        phones = [p.strip() for p in phones if len(re.sub(r'\D', '', p)) >= 10]
+                        if phones:
+                            unique_phones = list(dict.fromkeys(phones))
+                            resp = "📞 **Phone / Mobile Number:** " + ", ".join(unique_phones)
+                    elif any(w in user_lower for w in ("email", "mail")) and not any(w in user_lower for w in ("phone", "mobile", "number")):
+                        emails = re.findall(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b', combined_rag)
+                        if emails:
+                            unique_emails = list(dict.fromkeys(emails))
+                            resp = "📧 **Email:** " + ", ".join(unique_emails)
+
+                    if not resp:
+                        resp = combined_rag
 
             if not resp:
                 from core.language import normalize_multilingual_query

@@ -326,8 +326,26 @@ class RAGStore:
                 scored_docs.append((final_score, doc))
 
         scored_docs.sort(key=lambda x: x[0], reverse=True)
+
+        # If the user is asking about their latest uploaded document (or a generic doc query),
+        # keep only chunks from that document so unrelated older PDFs (e.g. Apex.pdf) don't leak in.
+        if is_generic_doc_query and latest_user_source is not None:
+            latest_only = [(s, d) for s, d in scored_docs if self._source_key(d.get("source")) == latest_user_source]
+            if latest_only:
+                scored_docs = latest_only
+
+        # Deduplicate identical chunk texts (e.g. when the same PDF was uploaded multiple times)
+        deduped_docs: List[Tuple[float, Dict[str, Any]]] = []
+        seen_chunks = set()
+        for s, d in scored_docs:
+            chunk_sig = " ".join(str(d.get("chunk", "")).split()).lower()
+            if chunk_sig and chunk_sig in seen_chunks:
+                continue
+            seen_chunks.add(chunk_sig)
+            deduped_docs.append((s, d))
+
         results = []
-        for rank, (score, doc) in enumerate(scored_docs[:top_k], 1):
+        for rank, (score, doc) in enumerate(deduped_docs[:top_k], 1):
             result = {k: v for k, v in doc.items() if k not in {"tokens", "embedding"}}
             is_owner = bool(user_id != SYSTEM_SCOPE and doc.get("user_id") == user_id)
             if not is_owner:

@@ -272,7 +272,11 @@ class RequestRouter:
         add_training_example(raw_text=query, intent=intent, entities=entities, confidence=confidence, source=modality, user_id=user_id)
 
         # Step 2: High confidence fast path
-        if confidence >= 0.85 and direct_tool:
+        is_doc_question = any(
+            term in query.lower()
+            for term in (".pdf", ".docx", ".txt", ".md", "pdf", "resume", "document", "uploaded", "upload", "file")
+        )
+        if confidence >= 0.85 and direct_tool and not (direct_tool == "search_web" and is_doc_question):
             tool_obj = registry.get_tool(direct_tool)
             if tool_obj:
                 ajax_logger.info(f"Executing Direct Tool: '{direct_tool}' with entities: {entities}")
@@ -481,7 +485,11 @@ class RequestRouter:
         yield f"data: {json.dumps({'type': 'meta', 'intent': intent, 'confidence': confidence, 'tool': direct_tool})}\n\n"
 
         # Fast direct tool execution
-        if confidence >= 0.85 and direct_tool:
+        is_doc_question = any(
+            term in query.lower()
+            for term in (".pdf", ".docx", ".txt", ".md", "pdf", "resume", "document", "uploaded", "upload", "file")
+        )
+        if confidence >= 0.85 and direct_tool and not (direct_tool == "search_web" and is_doc_question):
             tool_obj = registry.get_tool(direct_tool)
             if tool_obj:
                 tool_res = registry.execute_tool(direct_tool, parameters=entities, confirmed_by_user=confirmed_by_user, user_id=user_id)
