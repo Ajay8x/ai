@@ -297,6 +297,38 @@ def generate_offline_code(query: str) -> Optional[str]:
             "```"
         )
 
+    # 10a. Java Constructor
+    if "java" in q and any(term in q for term in ("constructor", "constacor", "contractor")):
+        return (
+            "Here is a complete **Java Constructor** example (Default + Parameterized):\n\n"
+            "```java\n"
+            "// Student.java\n"
+            "public class Student {\n"
+            "    String name;\n"
+            "    int age;\n\n"
+            "    // Default Constructor\n"
+            "    public Student() {\n"
+            "        this.name = \"Unknown\";\n"
+            "        this.age = 0;\n"
+            "    }\n\n"
+            "    // Parameterized Constructor\n"
+            "    public Student(String name, int age) {\n"
+            "        this.name = name;\n"
+            "        this.age = age;\n"
+            "    }\n\n"
+            "    public void display() {\n"
+            "        System.out.println(\"Name: \" + name + \", Age: \" + age);\n"
+            "    }\n\n"
+            "    public static void main(String[] args) {\n"
+            "        Student s1 = new Student();\n"
+            "        Student s2 = new Student(\"Ajay\", 22);\n"
+            "        s1.display();\n"
+            "        s2.display();\n"
+            "    }\n"
+            "}\n"
+            "```"
+        )
+
     # 10. Java Hello World & Basics
     if "java" in q and ("hello" in q or "starter" in q or "basic" in q or "simple" in q):
         return (
@@ -535,7 +567,7 @@ class LocalRuleBasedFallbackProvider(BaseLLMProvider):
                 with DDGS(timeout=3) as ddgs:
                     results = list(ddgs.text(user_msg + " code example", max_results=2))
                     if results:
-                        snippets = [r.get("body", "").strip() for r in results if r.get("body")]
+                        snippets = [r.get("body", "").strip() for r in results if len(r.get("body", "").strip()) > 25]
                         if snippets:
                             resp_content = f"Here is the code reference for **{user_msg}**:\n\n" + "\n\n".join(snippets[:2])
                             return LLMResponse(
