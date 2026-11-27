@@ -41,10 +41,10 @@
         </div>
 
         <div class="kpi-card glass-panel">
-            <div class="kpi-icon-wrap" style="background:rgba(20,184,166,0.14); color:#2dd4bf;"><i class="fa-solid fa-file-lines"></i></div>
+            <div class="kpi-icon-wrap" style="background:rgba(20,184,166,0.14); color:#2dd4bf;"><i class="fa-solid fa-rotate"></i></div>
             <div class="kpi-info">
-                <div class="kpi-label">RAG Engine</div>
-                <div class="kpi-value" id="kpiAutoTraining">v5.0</div>
+                <div class="kpi-label">Auto Retrain</div>
+                <div class="kpi-value" id="kpiAutoTraining">--</div>
             </div>
         </div>
     </div>
@@ -118,6 +118,14 @@
             </p>
 
             <div style="display:flex; flex-direction:column; gap:10px;">
+                <button class="btn-secondary" onclick="triggerNeuralRetraining()" style="justify-content:flex-start; padding:10px 14px; gap:10px; width:100%;">
+                    <i class="fa-solid fa-brain" style="font-size:16px; color:#a78bfa;"></i>
+                    <div style="text-align:left;">
+                        <div style="font-weight:600; font-size:13px;">Retrain Neural Intent Classifier</div>
+                        <div style="font-size:11px; color:var(--text-dim);">Re-fits PyTorch neural.pt on verified Q&A datasets</div>
+                    </div>
+                </button>
+
                 <button class="btn-secondary" onclick="triggerCacheFlush()" style="justify-content:flex-start; padding:10px 14px; gap:10px; width:100%;">
                     <i class="fa-solid fa-broom" style="font-size:16px; color:var(--accent-cyan);"></i>
                     <div style="text-align:left;">
@@ -143,12 +151,12 @@
                     <strong style="color:var(--text-main);" id="statActiveSessions">1 Active</strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border-subtle);">
-                    <span>Primary LLM Engine:</span>
-                    <strong style="color:#2dd4bf;" id="statPendingTraining">Gemini 2.5 Flash Lite</strong>
+                    <span>Retrain Samples (Pending):</span>
+                    <strong style="color:#2dd4bf;" id="statPendingTraining">Loading...</strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border-subtle);">
-                    <span>Document Cloud Backup:</span>
-                    <strong style="color:var(--text-main); text-align:right; margin-left:12px;" id="statLastTraining">Cloudinary</strong>
+                    <span>Last Successful Retrain:</span>
+                    <strong style="color:var(--text-main); text-align:right; margin-left:12px;" id="statLastTraining">Loading...</strong>
                 </div>
                 <div style="display:flex; justify-content:space-between; padding:8px 0; border-bottom:1px solid var(--border-subtle);">
                     <span>Vector Knowledge Store:</span>
@@ -242,9 +250,16 @@
                 document.getElementById('statDbEngine').textContent = stats.system.database_type;
                 document.getElementById('statActiveSessions').textContent = `${stats.system.active_sessions} Active Token(s)`;
 
-                document.getElementById('kpiAutoTraining').textContent = 'ACTIVE';
-                document.getElementById('statPendingTraining').textContent = 'Gemini 2.5 Flash Lite';
-                document.getElementById('statLastTraining').textContent = 'Cloudinary + RAG';
+                const training = stats.training || {};
+                const trainingRunning = Boolean(training.training_in_progress);
+                const trainingEnabled = Boolean(training.enabled);
+                const trainingLabel = trainingRunning ? 'Running' : (trainingEnabled ? 'ON' : 'OFF');
+                document.getElementById('kpiAutoTraining').textContent = trainingLabel;
+                document.getElementById('statPendingTraining').textContent =
+                    `${training.pending_samples ?? 0} / ${training.min_new_samples ?? 0}`;
+                document.getElementById('statLastTraining').textContent = training.last_success_at
+                    ? new Date(training.last_success_at).toLocaleString()
+                    : 'Not yet';
             } else if (statsRes.status === 401 || statsRes.status === 403) {
                 window.showToast('Admin session expired. Please log in as administrator.', 'warning');
             }
@@ -464,6 +479,24 @@
     }
 
     // System Maintenance
+    async function triggerNeuralRetraining() {
+        window.showToast('Neural intent retraining started...', 'info');
+        try {
+            const res = await adminFetch('/api/training/retrain', { method: 'POST' });
+            const data = await res.json().catch(() => ({}));
+            if (res.ok && data.success) {
+                window.showToast(data.message || 'Neural intent classifier retrained successfully.', 'success');
+                await loadAdminData();
+            } else if (res.status === 409) {
+                window.showToast(data.detail || 'Retraining is already running.', 'info');
+            } else {
+                window.showToast(data.detail || data.message || 'Retraining failed.', 'error');
+            }
+        } catch (err) {
+            window.showToast(`Retraining error: ${err.message}`, 'error');
+        }
+    }
+
     async function triggerCacheFlush() {
         try {
             const res = await adminFetch('/api/admin/flush-cache', { method: 'POST' });

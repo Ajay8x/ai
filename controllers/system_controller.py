@@ -14,6 +14,7 @@ from core.logger import LOGS_DIR, ajax_logger
 from config.config_loader import config
 from ai.neural.intent_classifier import intent_classifier
 from ai.llm.factory import llm_brain
+from training.auto_retrainer import auto_training_manager
 from controllers.auth_controller import require_authenticated_user, require_admin
 
 system_router = APIRouter(prefix="/api", tags=["System, Settings & Neural Diagnostics"])
@@ -150,4 +151,17 @@ async def get_brain_diagnostics(current_user: Dict[str, Any] = Depends(require_a
     return {
         "neural": intent_classifier.get_diagnostics(),
         "llm": llm_brain.get_status()
+    }
+
+@system_router.post("/training/retrain")
+async def trigger_continuous_training(admin: Dict[str, Any] = Depends(require_admin)):
+    """Triggers continuous model training: ingests approved chat samples from MongoDB Atlas and retrains PyTorch neural model."""
+    from starlette.concurrency import run_in_threadpool
+
+    result = await run_in_threadpool(auto_training_manager.retrain_now)
+    if not result.get("success"):
+        return JSONResponse(status_code=409, content=result)
+    return {
+        "success": True,
+        "message": "Neural intent retraining completed! models/ajax_neural_intent.pt updated."
     }
