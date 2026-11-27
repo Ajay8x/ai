@@ -561,24 +561,19 @@ class LocalRuleBasedFallbackProvider(BaseLLMProvider):
                     provider="ajax_local",
                     tokens_used=len(code_resp.split())
                 )
-            # Try DuckDuckGo search for programming examples
-            try:
-                from duckduckgo_search import DDGS
-                with DDGS(timeout=3) as ddgs:
-                    results = list(ddgs.text(user_msg + " code example", max_results=2))
-                    if results:
-                        snippets = [r.get("body", "").strip() for r in results if len(r.get("body", "").strip()) > 25]
-                        if snippets:
-                            resp_content = f"Here is the code reference for **{user_msg}**:\n\n" + "\n\n".join(snippets[:2])
-                            return LLMResponse(
-                                content=resp_content,
-                                tool_calls=[],
-                                model="code_search_engine",
-                                provider="ajax_local",
-                                tokens_used=len(resp_content.split())
-                            )
-            except Exception:
-                pass
+            # If no offline template matched and Gemini is unavailable, return an honest notice
+            # instead of returning unrelated web search snippets.
+            return LLMResponse(
+                content=(
+                    f"⚠️ **Gemini AI is currently unavailable** (check `GEMINI_API_KEY` in `.env` or Vercel Environment Variables), "
+                    f"so I could not generate custom code for **{user_msg}**.\n\n"
+                    f"Please add a valid Google AI Studio (`AIza...`) key or enable **Generative Language API** on your key and restart."
+                ),
+                tool_calls=[],
+                model="local_fallback_notice",
+                provider="ajax_local",
+                tokens_used=35
+            )
 
         # 3. Conversational greetings & persona
         is_pure_greeting = (
