@@ -803,7 +803,10 @@
         "information of india",
         "india",
         "india ke bare me batao",
-        "modi ka pura nam"
+        "modi ka pura nam",
+        "sanjay resume123.pdf isake bare me batao",
+        "is pdf ka info do pura",
+        "u.p. scholarship x26 fee reimbursement online system.pdf is ready for questions  is pdf me"
       ],
       "tool": "search_web"
     },
@@ -860,7 +863,8 @@
         "what is rdx boom",
         "what is darkweb",
         "mobile phone ka invention kisane kiya tha",
-        "what is modi in india"
+        "what is modi in india",
+        "isame kya hai"
       ],
       "tool": "search_wikipedia"
     },
@@ -1704,7 +1708,8 @@
         "who are you",
         "hello how are you  how can i help you",
         "your name",
-        "what are the latest ai developments today?"
+        "what are the latest ai developments today?",
+        "name"
       ],
       "tool": null,
       "response": "I can assist with: Opening apps, system metrics, web searches, YouTube playback, file management, taking screenshots, volume control, weather, timers, and multi-turn conversations!"
@@ -1736,7 +1741,8 @@
         "ye information yaad rakho",
         "what do you remember?",
         "please review and summarize this live result from \"memory: \":",
-        "address"
+        "address",
+        "only number"
       ],
       "tool": "memory_save"
     },
