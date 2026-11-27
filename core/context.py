@@ -34,6 +34,7 @@ class ContextManager:
         # building the model context. The ownership scope is critical: a
         # logged-in user may see shared system documents and their own uploads,
         # but never another user's private RAG chunks.
+        rag_owner_access = False
         if not rag_context:
             try:
                 rag_results = rag_store.query(
@@ -42,6 +43,7 @@ class ContextManager:
                     user_id=user_id or SYSTEM_SCOPE
                 )
                 if rag_results:
+                    rag_owner_access = any(bool(r.get("is_owner")) for r in rag_results)
                     formatted_chunks = []
                     for index, result in enumerate(rag_results, 1):
                         citation = result.get("citation") or result.get("file_name") or "Uploaded document"
@@ -61,7 +63,8 @@ class ContextManager:
             past_sessions_context=cross_session_ctx,
             rag_context=rag_context,
             language=language,
-            intent_context=intent_context
+            intent_context=intent_context,
+            rag_owner_access=rag_owner_access,
         )
         
         messages = [{"role": "system", "content": system_prompt}]

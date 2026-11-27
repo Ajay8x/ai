@@ -18,6 +18,21 @@ def tokenize(text: str) -> List[str]:
     return re.findall(r'\w+', text.lower())
 
 
+_PII_PATTERNS = [
+    re.compile(r'\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b', re.IGNORECASE),
+    re.compile(r'(?<!\d)(?:\+?\d[\d ()-]{8,}\d)(?!\d)'),
+    re.compile(r'\b(?:\d[ -]*?){12,16}\b'),
+]
+
+
+def redact_confidential_info(text: str) -> str:
+    """Mask phone numbers, emails, and ID/card numbers for non-owner document access."""
+    cleaned = str(text or "")
+    for pattern in _PII_PATTERNS:
+        cleaned = pattern.sub("[CONFIDENTIAL_REDACTED]", cleaned)
+    return cleaned
+
+
 class EmbeddingProvider:
     """Optional multilingual embeddings with a dependency-free fallback.
 
@@ -312,9 +327,13 @@ class RAGStore:
         results = []
         for rank, (score, doc) in enumerate(scored_docs[:top_k], 1):
             result = {k: v for k, v in doc.items() if k not in {"tokens", "embedding"}}
+            is_owner = bool(user_id != SYSTEM_SCOPE and doc.get("user_id") == user_id)
+            if not is_owner:
+                result["chunk"] = redact_confidential_info(result.get("chunk", ""))
             source_name = result.get("file_name") or os.path.basename(result.get("source", ""))
             chunk_index = int(result.get("chunk_index", 0)) + 1
             total_chunks = int(result.get("total_chunks", 1))
+            result["is_owner"] = is_owner
             result["score"] = round(score, 4)
             result["rank"] = rank
             result["citation"] = f"{result.get('title', 'Document')} - {source_name}, chunk {chunk_index}/{total_chunks}"
