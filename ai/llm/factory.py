@@ -297,8 +297,71 @@ def generate_offline_code(query: str) -> Optional[str]:
             "```"
         )
 
-    # 10a. Java Constructor
-    if "java" in q and any(term in q for term in ("constructor", "constacor", "contractor")):
+    # 10a. Multiple Inheritance (Java Interfaces / Python)
+    if any(term in q for term in ("multiple inheritance", "malti inheritance", "multi inheritance", "inheritances", "inheritance")):
+        if "python" in q:
+            return (
+                "Here is a complete **Multiple Inheritance** example in **Python**:\n\n"
+                "```python\n"
+                "class Camera:\n"
+                "    def take_photo(self):\n"
+                "        return \"Photo captured!\"\n\n"
+                "class MusicPlayer:\n"
+                "    def play_music(self):\n"
+                "        return \"Playing music...\"\n\n"
+                "class SmartPhone(Camera, MusicPlayer):\n"
+                "    def call(self, number):\n"
+                "        return f\"Calling {number}...\"\n\n"
+                "phone = SmartPhone()\n"
+                "print(phone.take_photo())\n"
+                "print(phone.play_music())\n"
+                "print(phone.call(\"9876543210\"))\n"
+                "```"
+            )
+        return (
+            "In Java, **Multiple Inheritance** is achieved using **Interfaces** (since a class cannot extend two classes directly):\n\n"
+            "```java\n"
+            "// MultipleInheritanceDemo.java\n"
+            "interface Camera {\n"
+            "    void takePhoto();\n"
+            "}\n\n"
+            "interface MusicPlayer {\n"
+            "    void playMusic();\n"
+            "}\n\n"
+            "class SmartPhone implements Camera, MusicPlayer {\n"
+            "    public void takePhoto() {\n"
+            "        System.out.println(\"Photo captured!\");\n"
+            "    }\n\n"
+            "    public void playMusic() {\n"
+            "        System.out.println(\"Playing music...\");\n"
+            "    }\n\n"
+            "    public static void main(String[] args) {\n"
+            "        SmartPhone phone = new SmartPhone();\n"
+            "        phone.takePhoto();\n"
+            "        phone.playMusic();\n"
+            "    }\n"
+            "}\n"
+            "```"
+        )
+
+    # 10b. Constructor (Java / Python)
+    if any(term in q for term in ("constructor", "consractor", "constacor", "contractor")):
+        if "python" in q:
+            return (
+                "Here is a **Python Constructor (`__init__`)** example:\n\n"
+                "```python\n"
+                "class Student:\n"
+                "    def __init__(self, name=\"Unknown\", age=0):\n"
+                "        self.name = name\n"
+                "        self.age = age\n\n"
+                "    def display(self):\n"
+                "        print(f\"Name: {self.name}, Age: {self.age}\")\n\n"
+                "s1 = Student()\n"
+                "s2 = Student(\"Ajay\", 22)\n"
+                "s1.display()\n"
+                "s2.display()\n"
+                "```"
+            )
         return (
             "Here is a complete **Java Constructor** example (Default + Parameterized):\n\n"
             "```java\n"
@@ -324,6 +387,94 @@ def generate_offline_code(query: str) -> Optional[str]:
             "        Student s2 = new Student(\"Ajay\", 22);\n"
             "        s1.display();\n"
             "        s2.display();\n"
+            "    }\n"
+            "}\n"
+            "```"
+        )
+
+    # 10c. CLI Calculator (Java / Python)
+    if "calculator" in q and any(term in q for term in ("create", "make", "write", "build", "code", "program", "java", "python")):
+        if "java" in q:
+            return (
+                "Here is a complete **Java Calculator** program:\n\n"
+                "```java\n"
+                "import java.util.Scanner;\n\n"
+                "public class Calculator {\n"
+                "    public static void main(String[] args) {\n"
+                "        Scanner sc = new Scanner(System.in);\n"
+                "        System.out.print(\"Enter first number: \");\n"
+                "        double a = sc.nextDouble();\n"
+                "        System.out.print(\"Enter operator (+, -, *, /): \");\n"
+                "        char op = sc.next().charAt(0);\n"
+                "        System.out.print(\"Enter second number: \");\n"
+                "        double b = sc.nextDouble();\n\n"
+                "        switch (op) {\n"
+                "            case '+': System.out.println(\"Result: \" + (a + b)); break;\n"
+                "            case '-': System.out.println(\"Result: \" + (a - b)); break;\n"
+                "            case '*': System.out.println(\"Result: \" + (a * b)); break;\n"
+                "            case '/':\n"
+                "                if (b == 0) System.out.println(\"Error: Cannot divide by zero\");\n"
+                "                else System.out.println(\"Result: \" + (a / b));\n"
+                "                break;\n"
+                "            default: System.out.println(\"Invalid operator\");\n"
+                "        }\n"
+                "        sc.close();\n"
+                "    }\n"
+                "}\n"
+                "```"
+            )
+        return (
+            "Here is a clean **Python Calculator** program:\n\n"
+            "```python\n"
+            "def calculate(a, b, op):\n"
+            "    if op == '+':\n"
+            "        return a + b\n"
+            "    if op == '-':\n"
+            "        return a - b\n"
+            "    if op == '*':\n"
+            "        return a * b\n"
+            "    if op == '/':\n"
+            "        return \"Error: Division by zero\" if b == 0 else a / b\n"
+            "    return \"Invalid operator\"\n\n"
+            "if __name__ == \"__main__\":\n"
+            "    num1 = float(input(\"Enter first number: \"))\n"
+            "    op = input(\"Enter operator (+, -, *, /): \").strip()\n"
+            "    num2 = float(input(\"Enter second number: \"))\n"
+            "    print(\"Result:\", calculate(num1, num2, op))\n"
+            "```"
+        )
+
+    # 10d. Java Bank Account / OOP
+    if "bank" in q and any(term in q for term in ("java", "algorithm", "code", "program", "account", "class")):
+        return (
+            "Here is a complete **Java Bank Account** OOP program with deposit, withdraw, and balance check:\n\n"
+            "```java\n"
+            "// BankAccount.java\n"
+            "public class BankAccount {\n"
+            "    private String accountHolder;\n"
+            "    private double balance;\n\n"
+            "    public BankAccount(String accountHolder, double initialBalance) {\n"
+            "        this.accountHolder = accountHolder;\n"
+            "        this.balance = Math.max(0, initialBalance);\n"
+            "    }\n\n"
+            "    public void deposit(double amount) {\n"
+            "        if (amount > 0) {\n"
+            "            balance += amount;\n"
+            "            System.out.println(\"Deposited: \" + amount + \" | Balance: \" + balance);\n"
+            "        }\n"
+            "    }\n\n"
+            "    public void withdraw(double amount) {\n"
+            "        if (amount > 0 && amount <= balance) {\n"
+            "            balance -= amount;\n"
+            "            System.out.println(\"Withdrawn: \" + amount + \" | Balance: \" + balance);\n"
+            "        } else {\n"
+            "            System.out.println(\"Insufficient balance or invalid amount!\");\n"
+            "        }\n"
+            "    }\n\n"
+            "    public static void main(String[] args) {\n"
+            "        BankAccount acc = new BankAccount(\"Ajay\", 5000);\n"
+            "        acc.deposit(1500);\n"
+            "        acc.withdraw(2000);\n"
             "    }\n"
             "}\n"
             "```"
