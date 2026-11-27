@@ -165,6 +165,54 @@ def sanitize_model_output(text: str) -> str:
     cleaned = re.sub(r"<think>[\s\S]*$", "", cleaned, flags=re.IGNORECASE)
     return cleaned.strip()
 
+
+def verify_answer_with_gemini(
+    query: str,
+    draft_answer: str,
+    source_type: str = "tool",
+    language: str = "en",
+    rag_context: str = "",
+) -> str:
+    """Verify and refine any tool, web search, or RAG output through Gemini before returning."""
+    if not draft_answer or not str(draft_answer).strip():
+        return draft_answer
+
+    try:
+        from config.config_loader import config
+        api_key = (getattr(config.llm, "gemini_api_key", "") or os.getenv("GEMINI_API_KEY", "")).strip()
+        if not api_key:
+            return draft_answer
+
+        from ai.llm.gemini_provider import GeminiProvider
+        model = getattr(config.llm, "gemini_model", "gemini-2.5-flash-lite") or "gemini-2.5-flash-lite"
+        verifier = GeminiProvider(api_key=api_key, model=model)
+
+        target_lang = "Hindi (Devanagari)" if language == "hi" else "the same language as the user's question (English or Hinglish)"
+        system_msg = (
+            f"You are AJAX AI's final answer verification layer. "
+            f"Verify the draft answer produced by {source_type} against the user's question. "
+            f"If it is accurate and directly answers the question, return a clean, verified final answer while preserving exact facts, numbers, calculations, times, dates, and citations. "
+            f"If the draft is incomplete, noisy, or inaccurate, correct it cleanly. "
+            f"Respond in {target_lang} without mentioning this verification step."
+        )
+        user_content = f"User Question: {query}\n\nDraft Answer ({source_type}):\n{draft_answer}"
+        if rag_context:
+            user_content += f"\n\nRetrieved RAG Context:\n{rag_context}"
+
+        verified = verifier.generate(
+            messages=[
+                {"role": "system", "content": system_msg},
+                {"role": "user", "content": user_content},
+            ],
+            temperature=0.2,
+            max_tokens=1024,
+        )
+        cleaned = sanitize_model_output(verified.content)
+        return cleaned if cleaned else draft_answer
+    except Exception as e:
+        ajax_logger.warning(f"Gemini final verification fallback ({source_type}): {e}")
+        return draft_answer
+
 class RequestRouter:
     def process_query(
         self,
@@ -193,6 +241,7 @@ class RequestRouter:
         # Explicit Web Search Mode Activated by User
         if web_search:
             raw_search_res = _execute_live_web_search(query, norm_query, core_topic)
+            raw_search_res = verify_answer_with_gemini(query, raw_search_res, source_type="live web search", language=language)
             thought = _format_fast_path_thought(query, "SEARCH_WEB", 1.0, tool="search_web", entities={"query": core_topic or query}, language=language)
             resp_text = (thought + raw_search_res) if thought else raw_search_res
             add_message(conversation_id, "assistant", resp_text, user_id=user_id)
@@ -232,9 +281,9 @@ class RequestRouter:
                 if tool_result.metadata.get("confirmation_needed"):
                     raw_text = tool_result.error or "Confirmation required."
                 elif tool_result.success:
-                    raw_text = str(tool_result.output)
+                    raw_text = verify_answer_with_gemini(query, str(tool_result.output), source_type=f"tool:{direct_tool}", language=language)
                 else:
-                    raw_text = f"Action failed: {tool_result.error}"
+                    raw_text = verify_answer_with_gemini(query, f"Action failed: {tool_result.error}", source_type=f"tool:{direct_tool}", language=language)
 
                 thought = _format_fast_path_thought(query, intent, confidence, tool=direct_tool, entities=entities, language=language)
                 resp_text = (thought + raw_text) if thought else raw_text
@@ -251,7 +300,7 @@ class RequestRouter:
                 }
         
         if confidence >= 0.90 and prediction.get("predefined_response"):
-            raw_text = prediction["predefined_response"]
+            raw_text = verify_answer_with_gemini(query, prediction["predefined_response"], source_type="intent response", language=language)
             thought = _format_fast_path_thought(query, intent, confidence, language=language)
             resp_text = (thought + raw_text) if thought else raw_text
             add_message(conversation_id, "assistant", resp_text, user_id=user_id)
@@ -343,6 +392,8 @@ class RequestRouter:
                     final_text = combined_summary
                 
             final_text = sanitize_model_output(final_text)
+            if not needs_confirm:
+                final_text = verify_answer_with_gemini(query, final_text, source_type="tool+RAG", language=language)
             add_message(conversation_id, "assistant", final_text, user_id=user_id)
             tool_names = [tc.function_name for tc, _ in tool_outputs]
             record_qa_interaction(query, final_text, intent, modality=modality, tool=",".join(tool_names), user_id=user_id)
@@ -355,8 +406,10 @@ class RequestRouter:
                 "needs_confirmation": needs_confirm
             }
 
-        # Pure Conversational LLM Response
+        # Pure Conversational LLM Response (verify with Gemini if generated by fallback/local engine)
         resp_text = sanitize_model_output(llm_resp.content or "I processed your request.")
+        if getattr(llm_resp, "provider", "") != "gemini":
+            resp_text = verify_answer_with_gemini(query, resp_text, source_type="RAG/fallback", language=language)
         thought = _format_fast_path_thought(query, intent, confidence, language=language)
         if thought and "<think>" not in resp_text:
             resp_text = thought + resp_text
@@ -397,6 +450,7 @@ class RequestRouter:
         if web_search:
             yield f"data: {json.dumps({'type': 'meta', 'intent': 'SEARCH_WEB', 'confidence': 1.0, 'tool': 'search_web'})}\n\n"
             raw_search_res = _execute_live_web_search(query, norm_query, core_topic)
+            raw_search_res = verify_answer_with_gemini(query, raw_search_res, source_type="live web search", language=language)
             thought = _format_fast_path_thought(query, "SEARCH_WEB", 1.0, tool="search_web", entities={"query": core_topic or query}, language=language)
             full_resp = (thought + raw_search_res) if thought else raw_search_res
             add_message(conversation_id, "assistant", full_resp, user_id=user_id)
@@ -434,9 +488,9 @@ class RequestRouter:
                 if tool_res.metadata.get("confirmation_needed"):
                     raw_text = tool_res.error or "Confirmation required."
                 elif tool_res.success:
-                    raw_text = str(tool_res.output)
+                    raw_text = verify_answer_with_gemini(query, str(tool_res.output), source_type=f"tool:{direct_tool}", language=language)
                 else:
-                    raw_text = f"Action failed: {tool_res.error}"
+                    raw_text = verify_answer_with_gemini(query, f"Action failed: {tool_res.error}", source_type=f"tool:{direct_tool}", language=language)
 
                 thought = _format_fast_path_thought(query, intent, confidence, tool=direct_tool, entities=entities, language=language)
                 full_resp = (thought + raw_text) if thought else raw_text
@@ -453,7 +507,7 @@ class RequestRouter:
                 return
 
         if confidence >= 0.90 and prediction.get("predefined_response"):
-            raw_text = prediction["predefined_response"]
+            raw_text = verify_answer_with_gemini(query, prediction["predefined_response"], source_type="intent response", language=language)
             thought = _format_fast_path_thought(query, intent, confidence, language=language)
             full_resp = (thought + raw_text) if thought else raw_text
 

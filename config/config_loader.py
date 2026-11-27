@@ -66,10 +66,10 @@ class LLMConfig:
     temperature: float = float(os.getenv("LLM_TEMPERATURE", "0.7"))
     max_tokens: int = int(os.getenv("LLM_MAX_TOKENS", "2048"))
     cpu_threads: int = int(os.getenv("CPU_THREADS", "12"))
-    api_key: str = os.getenv("OPENAI_API_KEY", "")
-    groq_api_key: str = os.getenv("GROQ_API_KEY", "")
-    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "")
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite")
+    api_key: str = os.getenv("OPENAI_API_KEY", "").strip()
+    groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
+    gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite").strip() or "gemini-2.5-flash-lite"
     deepseek_api_key: str = os.getenv("DEEPSEEK_API_KEY", "")
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     local_model_path: str = os.getenv("LOCAL_MODEL_PATH", "")
@@ -247,8 +247,15 @@ class AppConfig:
             except Exception as e:
                 print(f"Error loading custom settings: {e}")
         # Migrate legacy local GGUF/safetensors configs to Gemini (if configured) or ajax_local.
+        # On Vercel or fresh environments where DEFAULT_LLM_PROVIDER isn't explicitly set,
+        # prefer Gemini automatically whenever GEMINI_API_KEY is present.
+        env_provider = os.getenv("DEFAULT_LLM_PROVIDER", "").strip().lower()
         provider_norm = str(config.llm.provider).strip().lower()
-        if provider_norm in {"ajax_gguf", "ajax_safetensors"} or provider_norm not in {"gemini", "ajax_local"}:
+        if config.llm.gemini_api_key and (not env_provider or provider_norm in {"ajax_gguf", "ajax_safetensors"}):
+            config.llm.provider = "gemini"
+            config.llm.model = config.llm.gemini_model or "gemini-2.5-flash-lite"
+            config.llm.local_model_path = ""
+        elif provider_norm in {"ajax_gguf", "ajax_safetensors"} or provider_norm not in {"gemini", "ajax_local"}:
             if config.llm.gemini_api_key:
                 config.llm.provider = "gemini"
                 config.llm.model = config.llm.gemini_model or "gemini-2.5-flash-lite"
