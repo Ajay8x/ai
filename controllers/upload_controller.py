@@ -131,7 +131,7 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
                 ajax_logger.warning(f"Cloudinary upload skipped or failed: {ce}")
         
         # Index document into the user-owned RAG scope.
-        rag_store.index_file(file_path, user_id=current_user["id"])
+        rag_store.index_file(file_path, user_id=current_user["id"], display_name=original_filename)
         chunks_count = sum(
             1 for d in rag_store.documents
             if d.get("source") == file_path and d.get("user_id") == current_user["id"]

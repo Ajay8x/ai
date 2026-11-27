@@ -6,8 +6,9 @@ Fast local document indexing and semantic retrieval.
 import os
 import re
 import math
+import time
 import hashlib
-from typing import List, Dict, Any, Tuple
+from typing import List, Dict, Any, Tuple, Optional
 from ai.rag.loader import doc_loader
 from database.db import is_mongo_active, get_mongo_db, SYSTEM_SCOPE
 from core.logger import ajax_logger
@@ -166,7 +167,7 @@ class RAGStore:
                     count += 1
         return count
 
-    def index_file(self, file_path: str, user_id: str = SYSTEM_SCOPE) -> bool:
+    def index_file(self, file_path: str, user_id: str = SYSTEM_SCOPE, display_name: Optional[str] = None) -> bool:
         self._ensure_initialized()
         source = os.path.abspath(os.path.normpath(file_path))
         content = doc_loader.load_file(source)
@@ -178,7 +179,9 @@ class RAGStore:
         self._remove_source_from_mongo(source, user_id=user_id)
 
         chunks = doc_loader.chunk_text(content)
-        title = os.path.splitext(os.path.basename(source))[0].replace("wiki_", "").replace("_", " ").title()
+        clean_name = os.path.basename(display_name) if display_name else os.path.basename(source)
+        title = os.path.splitext(clean_name)[0].replace("wiki_", "").replace("_", " ").title()
+        uploaded_at = time.time()
         total_chunks = len(chunks)
         mongo_records = []
         for chunk_index, chunk in enumerate(chunks):
@@ -189,11 +192,12 @@ class RAGStore:
                 "id": chunk_id,
                 "user_id": user_id,
                 "source": source,
-                "file_name": os.path.basename(source),
+                "file_name": clean_name,
                 "title": title,
                 "chunk": chunk,
                 "chunk_index": chunk_index,
                 "total_chunks": total_chunks,
+                "uploaded_at": uploaded_at,
                 "tokens": set(tokenize(chunk)),
                 "embedding": self.embedding_provider.embed(chunk)
             }
@@ -249,6 +253,27 @@ class RAGStore:
             doc_freq[t] = sum(1 for d in visible_documents if t in d["tokens"])
 
         query_lower = search_text.lower().strip()
+        is_generic_doc_query = any(
+            term in query_lower
+            for term in (
+                "pdf", "document", "doc", "file", "resume", "cv", "upload",
+                "summarize", "summary", "isme", "is pdf", "this file", "read this",
+                "kya likha", "kya hai", "details", "information"
+            )
+        )
+
+        # Identify the user's most recently uploaded document so newly uploaded PDFs
+        # naturally win over older uploads when asking about "this pdf" / "resume".
+        latest_user_source = None
+        if user_id != SYSTEM_SCOPE:
+            user_docs = [d for d in visible_documents if d.get("user_id") == user_id]
+            if user_docs:
+                latest_doc = max(
+                    enumerate(user_docs),
+                    key=lambda pair: (float(pair[1].get("uploaded_at") or 0.0), pair[0])
+                )[1]
+                latest_user_source = self._source_key(latest_doc.get("source"))
+
         scored_docs: List[Tuple[float, Dict[str, Any]]] = []
         query_embedding = self.embedding_provider.embed(search_text)
         for doc in visible_documents:
@@ -270,10 +295,17 @@ class RAGStore:
             semantic_score = self.embedding_provider.cosine(query_embedding, doc.get("embedding") or [])
             score += max(0.0, semantic_score) * 4.0
 
-            if score > 0:
+            is_user_owned = user_id != SYSTEM_SCOPE and doc.get("user_id") == user_id
+            is_latest_upload = latest_user_source is not None and self._source_key(doc.get("source")) == latest_user_source
+
+            if score > 0 or (is_generic_doc_query and is_latest_upload):
                 # Normalize by chunk length
                 length_norm = math.sqrt(len(doc_tokens) or 1)
                 final_score = score / length_norm
+                if is_user_owned:
+                    final_score += 0.35
+                if is_latest_upload:
+                    final_score += 1.5 if is_generic_doc_query else 0.65
                 scored_docs.append((final_score, doc))
 
         scored_docs.sort(key=lambda x: x[0], reverse=True)
