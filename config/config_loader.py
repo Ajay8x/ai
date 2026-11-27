@@ -211,11 +211,6 @@ class AppConfig:
                         for k in PERSISTED_LLM_FIELDS:
                             if k in data["llm"] and hasattr(config.llm, k):
                                 setattr(config.llm, k, data["llm"][k])
-                        # Migrate old local-daemon settings to AJAX's own
-                        # native engine. No Ollama model is started anymore.
-                        if str(config.llm.provider).strip().lower() in {"ollama", "qwen3.5:4b"}:
-                            config.llm.provider = "ajax_local"
-                            config.llm.model = "ajax-native-merged-intents"
                         # Never re-enable hidden chain-of-thought output from a
                         # stale settings file.
                         config.llm.thinking_mode = False
@@ -251,16 +246,16 @@ class AppConfig:
                         os.replace(temp_file, SETTINGS_FILE)
             except Exception as e:
                 print(f"Error loading custom settings: {e}")
-        # AJAX runs on its local engines only. Ignore stale or externally
-        # configured cloud providers so the settings surface stays clear and
-        # no cloud credential can silently become the active provider.
-        if str(config.llm.provider).strip().lower() == "ajax_safetensors":
-            config.llm.provider = "ajax_gguf"
-            config.llm.model = "ajax-native-1.7b-q4_k"
-            config.llm.local_model_path = "models/ajax-native-1.7b-q4_k_m.gguf"
-        elif str(config.llm.provider).strip().lower() not in {"ajax_local", "ajax_gguf"}:
-            config.llm.provider = "ajax_local"
-            config.llm.model = "ajax-native-merged-intents"
+        # Migrate legacy local GGUF/safetensors configs to Gemini (if configured) or ajax_local.
+        provider_norm = str(config.llm.provider).strip().lower()
+        if provider_norm in {"ajax_gguf", "ajax_safetensors"} or provider_norm not in {"gemini", "ajax_local"}:
+            if config.llm.gemini_api_key:
+                config.llm.provider = "gemini"
+                config.llm.model = config.llm.gemini_model or "gemini-2.5-flash-lite"
+            else:
+                config.llm.provider = "ajax_local"
+                config.llm.model = "ajax-native-merged-intents"
+            config.llm.local_model_path = ""
         if str(config.neural.backend).strip().lower() not in {"auto", "pytorch", "onnx"}:
             config.neural.backend = "auto"
         config.neural.backend = str(config.neural.backend).strip().lower()

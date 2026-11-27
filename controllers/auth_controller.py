@@ -535,7 +535,6 @@ async def admin_get_system_stats(admin: Dict[str, Any] = Depends(require_admin))
     memories = search_memories(limit=200, include_all=True)
 
     from ai.neural.intent_classifier import intent_classifier
-    from training.auto_retrainer import auto_training_manager
     num_intents = len(getattr(intent_classifier, "intents", [])) or len(getattr(intent_classifier, "intent_labels", []))
     vocab_size = getattr(intent_classifier, "vocab_size", len(getattr(intent_classifier, "word_to_idx", {})))
 
@@ -556,5 +555,11 @@ async def admin_get_system_stats(admin: Dict[str, Any] = Depends(require_admin))
             "neural_vocab_size": vocab_size,
             "active_sessions": len(_SESSIONS)
         },
-        "training": auto_training_manager.get_status()
+        "training": {
+            "enabled": False,
+            "training_in_progress": False,
+            "pending_samples": 0,
+            "min_new_samples": 0,
+            "last_success_at": None
+        }
     })

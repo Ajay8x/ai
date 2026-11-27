@@ -29,16 +29,16 @@ class TestSettings(unittest.TestCase):
         self.assertIn("id=\"telemetryVocab\">Loading...", page)
         self.assertIn("data.llm.provider || 'ajax_local'", page)
         self.assertIn("settingsIsAdmin", page)
-        self.assertNotIn('value="gemini"', page)
+        self.assertIn('value="gemini"', page)
         self.assertNotIn('id="keyGemini"', page)
         self.assertNotIn('id="keyGroq"', page)
         self.assertNotIn('id="keyOpenAI"', page)
 
-    def test_chat_page_uses_single_local_gguf_model(self):
+    def test_chat_page_uses_gemini_rag_model(self):
         project_root = Path(__file__).resolve().parents[1]
         page = (project_root / "views" / "templates" / "pages" / "chat.html").read_text(encoding="utf-8")
 
-        self.assertIn("AJAX Chat Core · GGUF 1.7B", page)
+        self.assertIn("Gemini 2.5 Flash · RAG", page)
         self.assertIn('class="chat-model-fixed"', page)
         self.assertNotIn('id="chatModelSelector"', page)
         self.assertNotIn('ajax_safetensors', page)
@@ -59,14 +59,15 @@ class TestSettings(unittest.TestCase):
         self.assertIn("AJAX Neural Router · ONNX/PT", page)
         self.assertIn("ONNX Intent Runtime", page)
         self.assertIn("PyTorch .pt Fallback", page)
-        self.assertIn("AJAX Chat Core · GGUF 1.7B", page)
+        self.assertIn("Gemini 2.5 Flash · RAG", page)
         self.assertNotIn("AJAX Chat Lite · Qwen 0.5B", page)
         self.assertIn("async function loadBrainDiagnostics()", page)
 
-    def test_settings_api_accepts_only_ajax_local_providers(self):
+    def test_settings_api_accepts_gemini_and_ajax_local_providers(self):
         self.assertEqual(SettingsUpdateRequest(llm_provider="ajax_local").llm_provider, "ajax_local")
+        self.assertEqual(SettingsUpdateRequest(llm_provider="gemini").llm_provider, "gemini")
         with self.assertRaises(ValidationError):
-            SettingsUpdateRequest(llm_provider="gemini")
+            SettingsUpdateRequest(llm_provider="ajax_gguf")
 
 
 if __name__ == "__main__":

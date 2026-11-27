@@ -35,10 +35,10 @@ class TestModelFormats(unittest.TestCase):
         self.assertEqual(intent_classifier.predict("what is the time right now")["intent"], "TIME")
         self.assertEqual(intent_classifier.predict("check whether my internet connection is working")["intent"], "NETWORK_TEST")
 
-    def test_settings_keep_gguf_chat_and_onnx_intent_options(self):
+    def test_settings_keep_gemini_chat_and_onnx_intent_options(self):
         self.assertEqual(
-            SettingsUpdateRequest(llm_provider="ajax_gguf").llm_provider,
-            "ajax_gguf",
+            SettingsUpdateRequest(llm_provider="gemini").llm_provider,
+            "gemini",
         )
         request = SettingsUpdateRequest(
             neural_backend="onnx",
@@ -48,7 +48,7 @@ class TestModelFormats(unittest.TestCase):
 
         from pydantic import ValidationError
         with self.assertRaises(ValidationError):
-            SettingsUpdateRequest(llm_provider="ajax_safetensors")
+            SettingsUpdateRequest(llm_provider="ajax_gguf")
 
 
 if __name__ == "__main__":

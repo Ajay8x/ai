@@ -519,8 +519,8 @@ const NODES_DATA = [
 
     // 5. Output & Grounding Cluster (Rose)
     { id: "ground_truth", label: "Verified Subgraph Context", cluster: "OUTPUT", icon: "🛡️", color: "#f43f5e", size: 22, x: 235, y: 100, desc: "Extracts strictly grounded relationship triples and strips hallucinated candidate paths before generation.", latency: "0.3ms" },
-    { id: "llm_engine", label: "AJAX Chat Core Gateway", cluster: "OUTPUT", icon: "🤖", color: "#f43f5e", size: 28, x: 130, y: 205, desc: "Routes grounded context to the bundled AJAX Chat Core GGUF 1.7B generator for local chat and RAG answers.", latency: "Provider route" },
-    { id: "chat_core", label: "AJAX Chat Core · GGUF 1.7B", cluster: "OUTPUT", icon: "🧠", color: "#fb7185", size: 25, x: 320, y: 215, desc: "Primary local generative chat model. Quantized GGUF inference is tuned for practical CPU chat and RAG answers.", latency: "Generative" },
+    { id: "llm_engine", label: "AJAX RAG & LLM Gateway", cluster: "OUTPUT", icon: "🤖", color: "#f43f5e", size: 28, x: 130, y: 205, desc: "Routes grounded RAG context to Google Gemini or the local fallback engine for document-backed answers.", latency: "Provider route" },
+    { id: "chat_core", label: "Gemini 2.5 Flash · RAG", cluster: "OUTPUT", icon: "🧠", color: "#fb7185", size: 25, x: 320, y: 215, desc: "Primary generative model for RAG document Q&A and grounded conversational responses.", latency: "Generative" },
     { id: "stream_output", label: "SSE Streaming Response", cluster: "OUTPUT", icon: "🚀", color: "#f43f5e", size: 22, x: 250, y: 360, desc: "Delivers generated tokens in real-time to the user's browser via Server-Sent Events.", latency: "Real-time" }
 ];
 
@@ -1080,12 +1080,12 @@ async function loadBrainDiagnostics() {
         if (pytorchNode) pytorchNode.label = `PyTorch .pt ${backend === 'pytorch' ? '· ACTIVE' : '· FALLBACK'}`;
 
         const coreNode = nodes.find(node => node.id === 'chat_core');
-        if (coreNode) coreNode.label = `AJAX Chat Core · GGUF 1.7B${provider === 'ajax_gguf' || !provider ? ' · ACTIVE' : ''}`;
+        if (coreNode) coreNode.label = `Gemini 2.5 Flash · RAG${provider === 'gemini' || !provider ? ' · ACTIVE' : ''}`;
 
         const selectorNode = nodes.find(node => node.id === 'llm_engine');
         if (selectorNode) {
-            selectorNode.label = 'AJAX Chat Core Gateway';
-            selectorNode.desc = 'Routes grounded context to the bundled AJAX Chat Core GGUF 1.7B generator. The Neural Router remains active before every response.';
+            selectorNode.label = 'AJAX RAG & LLM Gateway';
+            selectorNode.desc = 'Routes grounded RAG context to Google Gemini or local fallback. The Neural Router remains active before every response.';
         }
 
         const neuralStatus = document.getElementById('hudNeuralStatus');
@@ -1093,7 +1093,7 @@ async function loadBrainDiagnostics() {
         const engineStatus = document.getElementById('summaryEngineStatus');
         if (engineStatus) engineStatus.textContent = llm.primary_active === false ? 'FALLBACK' : 'LIVE';
         const summaryMeta = document.getElementById('summaryClusterMeta');
-        if (summaryMeta) summaryMeta.textContent = `${backendLabel} · GGUF chat · GraphRAG`;
+        if (summaryMeta) summaryMeta.textContent = `${backendLabel} · Gemini · GraphRAG`;
 
         if (selectedNode) selectNode(selectedNode);
     } catch (_) {

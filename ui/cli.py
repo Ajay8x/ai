@@ -169,22 +169,8 @@ class AJAXCli:
             else:
                 print(f"\033[36mCurrent LLM Provider: {config.llm.provider} (Model: {config.llm.model})\033[0m")
 
-        elif cmd == "/train":
-            print("\033[36mRunning intent training on collected candidate examples...\033[0m")
-            try:
-                from training.train import train_intent_model
-                train_intent_model()
-                print("\033[32mTraining complete! Model updated.\033[0m")
-            except Exception as e:
-                print(f"\033[31mTraining note: {e}\033[0m")
-
-        elif cmd == "/evaluate":
-            print("\033[36mEvaluating neural intent classifier...\033[0m")
-            try:
-                from training.evaluate import evaluate_intent_model
-                evaluate_intent_model()
-            except Exception as e:
-                print(f"\033[31mEvaluation note: {e}\033[0m")
+        elif cmd in {"/train", "/evaluate"}:
+            print("\033[33mTraining pipeline has been removed in AJAX 5.0 (RAG-focused release).\033[0m")
 
         elif cmd == "/settings":
             print("\n\033[1;36m=== ACTIVE SYSTEM CONFIGURATION ===\033[0m")

@@ -25,21 +25,20 @@
         <div class="form-group">
             <label class="form-label" for="settingLlmProvider">Primary LLM Provider</label>
             <select class="form-select" id="settingLlmProvider" onchange="onLlmProviderChange(this.value)">
-                <option value="ajax_gguf">AJAX Local Generative Model (CPU)</option>
-                <option value="ajax_local">AJAX Native Engine (Merged Neural Brain)</option>
+                <option value="gemini">Google Gemini (Cloud RAG Engine)</option>
+                <option value="ajax_local">AJAX Native Engine (Local Fallback)</option>
             </select>
-            <span style="font-size:11px; color:var(--text-dim);">Runs locally on this AJAX AI installation using the bundled quantized GGUF chat model.</span>
+            <span style="font-size:11px; color:var(--text-dim);">Uses Google Gemini for grounded RAG & chat answers with local fallback.</span>
         </div>
 
         <div class="form-group">
-            <label class="form-label" for="settingLlmModel">Local Model Name</label>
-            <input type="text" class="form-input" id="settingLlmModel" placeholder="e.g. ajax-native-merged-intents or ajax-native-1.7b-q4">
+            <label class="form-label" for="settingLlmModel">Active Model Name</label>
+            <input type="text" class="form-input" id="settingLlmModel" placeholder="e.g. gemini-2.5-flash-lite or ajax-native-merged-intents">
         </div>
 
-        <div class="form-group">
+        <div class="form-group" style="display:none;">
             <label class="form-label" for="settingLlmModelPath">Local Model Path</label>
-            <input type="text" class="form-input" id="settingLlmModelPath" placeholder="models/ajax-native-1.7b-q4_k_m.gguf">
-            <span style="font-size:11px; color:var(--text-dim);">Local GGUF model file used for generative chat and RAG answers.</span>
+            <input type="text" class="form-input" id="settingLlmModelPath" placeholder="">
         </div>
 
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
@@ -294,7 +293,7 @@
     function onLlmProviderChange(provider) {
         const modelInput = document.getElementById('settingLlmModel');
         const defaultModels = {
-            'ajax_gguf': 'ajax-native-1.7b-q4',
+            'gemini': 'gemini-2.5-flash-lite',
             'ajax_local': 'ajax-native-merged-intents'
         };
         if (defaultModels[provider]) {
