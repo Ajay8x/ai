@@ -5,6 +5,43 @@
 {% block header_subtitle %}Full Multi-User Governance, Role-Based Access Control & System Management{% endblock %}
 
 {% block content %}
+<style>
+#retrainBtn {
+    position: relative;
+    overflow: hidden;
+    z-index: 0;
+    transition: border-color 0.2s ease, opacity 0.2s ease;
+}
+#retrainBtn.retraining-active {
+    border-color: transparent !important;
+    pointer-events: none;
+}
+#retrainBtn.retraining-active::before {
+    content: "";
+    position: absolute;
+    inset: -180%;
+    background: conic-gradient(
+        from 0deg,
+        transparent 0deg 210deg,
+        #2dd4bf 265deg,
+        #a78bfa 315deg,
+        #00f2fe 360deg
+    );
+    animation: retrainBorderSpin 1.15s linear infinite;
+    z-index: -2;
+}
+#retrainBtn.retraining-active::after {
+    content: "";
+    position: absolute;
+    inset: 2px;
+    border-radius: inherit;
+    background: rgba(15, 23, 42, 0.96);
+    z-index: -1;
+}
+@keyframes retrainBorderSpin {
+    to { transform: rotate(360deg); }
+}
+</style>
 <div class="admin-panel-container">
     <!-- Top System Diagnostic KPI Row -->
     <div class="admin-kpi-grid">
@@ -118,11 +155,11 @@
             </p>
 
             <div style="display:flex; flex-direction:column; gap:10px;">
-                <button class="btn-secondary" onclick="triggerNeuralRetraining()" style="justify-content:flex-start; padding:10px 14px; gap:10px; width:100%;">
-                    <i class="fa-solid fa-brain" style="font-size:16px; color:#a78bfa;"></i>
+                <button id="retrainBtn" class="btn-secondary" onclick="triggerNeuralRetraining()" style="justify-content:flex-start; padding:10px 14px; gap:10px; width:100%;">
+                    <i id="retrainBtnIcon" class="fa-solid fa-brain" style="font-size:16px; color:#a78bfa;"></i>
                     <div style="text-align:left;">
-                        <div style="font-weight:600; font-size:13px;">Retrain Neural Intent Classifier</div>
-                        <div style="font-size:11px; color:var(--text-dim);">Re-fits PyTorch neural.pt on verified Q&A datasets</div>
+                        <div id="retrainBtnTitle" style="font-weight:600; font-size:13px;">Retrain Neural Intent Classifier</div>
+                        <div id="retrainBtnSubtitle" style="font-size:11px; color:var(--text-dim);">Re-fits PyTorch neural.pt on verified Q&A datasets</div>
                     </div>
                 </button>
 
@@ -260,6 +297,7 @@
                 document.getElementById('statLastTraining').textContent = training.last_success_at
                     ? new Date(training.last_success_at).toLocaleString()
                     : 'Not yet';
+                setRetrainLoadingState(trainingRunning);
             } else if (statsRes.status === 401 || statsRes.status === 403) {
                 window.showToast('Admin session expired. Please log in as administrator.', 'warning');
             }
@@ -479,7 +517,30 @@
     }
 
     // System Maintenance
+    function setRetrainLoadingState(isLoading) {
+        const btn = document.getElementById('retrainBtn');
+        const icon = document.getElementById('retrainBtnIcon');
+        const title = document.getElementById('retrainBtnTitle');
+        const subtitle = document.getElementById('retrainBtnSubtitle');
+        if (!btn) return;
+        btn.classList.toggle('retraining-active', Boolean(isLoading));
+        btn.disabled = Boolean(isLoading);
+        if (icon) {
+            icon.className = isLoading ? 'fa-solid fa-spinner fa-spin' : 'fa-solid fa-brain';
+            icon.style.color = isLoading ? '#2dd4bf' : '#a78bfa';
+        }
+        if (title) {
+            title.textContent = isLoading ? 'Retraining Neural Intent Classifier...' : 'Retrain Neural Intent Classifier';
+        }
+        if (subtitle) {
+            subtitle.textContent = isLoading
+                ? 'Updating models/ajax_neural_intent.pt — please wait...'
+                : 'Re-fits PyTorch neural.pt on verified Q&A datasets';
+        }
+    }
+
     async function triggerNeuralRetraining() {
+        setRetrainLoadingState(true);
         window.showToast('Neural intent retraining started...', 'info');
         try {
             const res = await adminFetch('/api/training/retrain', { method: 'POST' });
@@ -494,6 +555,8 @@
             }
         } catch (err) {
             window.showToast(`Retraining error: ${err.message}`, 'error');
+        } finally {
+            setRetrainLoadingState(false);
         }
     }
 
