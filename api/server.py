@@ -94,7 +94,7 @@ async def lifespan(_app: FastAPI):
 app = FastAPI(
     title="AJAX AI - Autonomous Assistant API ⚡",
     description="Production-Grade FastAPI MVC Backend for AJAX AI",
-    version="3.0.0",
+    version="5.0.0",
     lifespan=lifespan,
     docs_url="/docs" if config.api_docs_enabled else None,
     redoc_url="/redoc" if config.api_docs_enabled else None,
@@ -217,7 +217,7 @@ async def health_check():
     return JSONResponse({
         "status": status,
         "service": "AJAX AI",
-        "version": "3.0.0",
+        "version": "5.0.0",
         "serverless": bool(os.environ.get("VERCEL")),
         "database": active_database,
         "configured_database": configured_database,
