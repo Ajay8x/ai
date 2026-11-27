@@ -273,7 +273,9 @@ class RAGStore:
             for term in (
                 "pdf", "document", "doc", "file", "resume", "cv", "upload",
                 "summarize", "summary", "isme", "is pdf", "this file", "read this",
-                "kya likha", "kya hai", "details", "information"
+                "kya likha", "kya hai", "details", "information", "all info",
+                "email", "mail", "phone", "number", "mobile", "contact", "address",
+                "name", "skills", "experience", "education"
             )
         )
 
