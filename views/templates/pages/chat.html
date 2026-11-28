@@ -245,6 +245,40 @@
     padding-top: 6px;
     border-top: 1px solid rgba(255, 255, 255, 0.05);
 }
+.chat-followup-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 10px;
+    padding-top: 8px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.08);
+}
+.chat-followup-label {
+    font-size: 11px;
+    color: var(--text-dim);
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    margin-right: 2px;
+}
+.followup-chip {
+    background: rgba(0, 242, 254, 0.07);
+    border: 1px solid rgba(0, 242, 254, 0.24);
+    color: var(--accent-cyan);
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.16s ease;
+}
+.followup-chip:hover {
+    background: rgba(0, 242, 254, 0.16);
+    border-color: var(--accent-cyan);
+    transform: translateY(-1px);
+}
 .chat-msg-action-btn {
     background: transparent;
     border: none;
@@ -1113,6 +1147,9 @@
             loadSessions();
             attachCodeCopyButtons(aiMsgDiv);
             attachCodeRunButtons(aiMsgDiv);
+            if (fullResponse && fullResponse.trim()) {
+                renderFollowUpChips(aiMsgDiv, fullResponse);
+            }
 
             // Highlight any newly generated code blocks
             if (window.hljs) {
@@ -1181,8 +1218,93 @@
         scrollToBottom();
 
         const contentTarget = row.querySelector('.message-content');
-        if (contentTarget && !isUser) contentTarget.dataset.feedbackText = content || '';
+        if (contentTarget && !isUser) {
+            contentTarget.dataset.feedbackText = content || '';
+            if (content && content.trim()) {
+                renderFollowUpChips(contentTarget, content);
+            }
+        }
         return contentTarget || row;
+    }
+
+    function extractFollowUpTopics(markdownText) {
+        const text = String(markdownText || '');
+        if (!text.trim() || text.length < 80) return [];
+
+        const ignoreSet = new Set([
+            'thinking', 'note', 'example', 'how to run', 'how to compile and run',
+            'summary', 'step', 'core action', 'key details', 'output', 'result',
+            'phase 1', 'phase 2', 'ajax ai', 'why it matters'
+        ]);
+        const topics = [];
+        const seen = new Set();
+
+        const addTopic = (raw) => {
+            let clean = String(raw || '')
+                .replace(/[`*_#>|]/g, '')
+                .replace(/^[\d①②③④.\-•\s]+/, '')
+                .replace(/[—–:]+.*$/, '')
+                .trim();
+            if (clean.length < 4 || clean.length > 44) return;
+            const key = clean.toLowerCase();
+            if (ignoreSet.has(key) || seen.has(key)) return;
+            if (/^(http|www\.|def |class |public |import |#include)/i.test(clean)) return;
+            seen.add(key);
+            topics.push(clean);
+        };
+
+        // 1. Extract bold key terms (**...**) and numbered section titles
+        const boldMatches = text.matchAll(/\*\*([^*]{4,48})\*\*/g);
+        for (const m of boldMatches) {
+            addTopic(m[1]);
+            if (topics.length >= 4) break;
+        }
+
+        // 2. Fallback to markdown headings (### ...)
+        if (topics.length < 4) {
+            const headingMatches = text.matchAll(/^#{2,4}\s+([^\n]+)$/gm);
+            for (const m of headingMatches) {
+                addTopic(m[1]);
+                if (topics.length >= 4) break;
+            }
+        }
+
+        return topics.slice(0, 4);
+    }
+
+    function renderFollowUpChips(contentEl, markdownText) {
+        if (!contentEl) return;
+        const bubble = contentEl.closest('.chat-msg-bubble');
+        if (!bubble) return;
+
+        const existing = bubble.querySelector('.chat-followup-chips');
+        if (existing) existing.remove();
+
+        const topics = extractFollowUpTopics(markdownText);
+        if (!topics.length) return;
+
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-followup-chips';
+
+        const label = document.createElement('span');
+        label.className = 'chat-followup-label';
+        label.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i> Explore:';
+        wrap.appendChild(label);
+
+        topics.forEach(topic => {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'followup-chip';
+            btn.innerHTML = `<i class="fa-solid fa-arrow-turn-up" style="transform:rotate(90deg); font-size:10px;"></i>`;
+            const span = document.createElement('span');
+            span.textContent = topic;
+            btn.appendChild(span);
+            btn.onclick = () => quickAskPrompt(`Explain ${topic} in detail with example`);
+            wrap.appendChild(btn);
+        });
+
+        bubble.appendChild(wrap);
+        scrollToBottom();
     }
 
     // Draggable Chat History Drawer Resizer
