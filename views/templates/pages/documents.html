@@ -22,9 +22,9 @@
         <div id="dropZone" style="border:2px dashed var(--border-card); border-radius:12px; padding:32px 20px; text-align:center; background:rgba(255,255,255,0.02); cursor:pointer; transition:all 0.2s ease; margin-bottom:16px;" onclick="document.getElementById('fileInput').click()" role="button" tabindex="0" aria-label="Choose a document to upload">
             <div style="font-size:36px; margin-bottom:8px; color:var(--accent-blue);"><i class="fa-solid fa-folder-open"></i></div>
             <div style="font-weight:600; font-size:14px; color:var(--text-main); margin-bottom:4px;">Click or Drag & Drop Document</div>
-            <div style="font-size:12px; color:var(--text-dim);">Supported: PDF, TXT, MD, PY, JSON, CSV, YAML, HTML, JS, TS, CSS, DOCX (Max 15MB)</div>
+            <div style="font-size:12px; color:var(--text-dim);">Supported: PDF, DOCX, TXT, MD, PY, JSON, CSV, YAML, HTML, JS, TS, CSS, PNG, JPG, WEBP (Max 15MB)</div>
             <div style="font-size:11px; color:var(--accent-cyan); margin-top:8px;"><i class="fa-solid fa-circle-info"></i> Upload here or use the paperclip in Chat to ask questions immediately.</div>
-            <input type="file" id="fileInput" accept=".txt,.md,.py,.json,.csv,.yaml,.yml,.html,.js,.ts,.css,.pdf,.docx" style="display:none;" onchange="handleFileSelected(this.files[0])">
+            <input type="file" id="fileInput" accept=".txt,.md,.py,.json,.csv,.yaml,.yml,.html,.js,.ts,.css,.pdf,.docx,.png,.jpg,.jpeg,.webp" style="display:none;" onchange="handleFileSelected(this.files[0])">
         </div>
 
         <div id="ragUploadStatus" role="status" aria-live="polite" style="display:none; padding:10px 12px; border-radius:8px; margin-bottom:16px; font-size:12px;"></div>
@@ -58,13 +58,32 @@
         <pre class="code-viewer" id="ragResultViewer" style="min-height:180px;">// Search results will appear here with source chunks & relevance scores...</pre>
     </div>
 </div>
+
+<!-- My Uploaded Documents (Strictly Current User Only) -->
+<div class="glass-panel" style="margin-top:22px;">
+    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; flex-wrap:wrap; gap:10px;">
+        <div>
+            <h3 style="font-size:16px; font-weight:700; display:flex; align-items:center; gap:8px; margin:0;">
+                <i class="fa-solid fa-folder-tree" style="color:var(--accent-cyan);"></i>
+                <span>My Uploaded Documents</span>
+            </h3>
+            <div style="font-size:12px; color:var(--text-dim); margin-top:3px;">Only documents uploaded by your account are shown here. You can delete them anytime.</div>
+        </div>
+        <button class="btn-secondary" onclick="loadMyDocuments()" style="padding:7px 12px; font-size:12px; gap:6px;">
+            <i class="fa-solid fa-rotate"></i><span>Refresh</span>
+        </button>
+    </div>
+    <div id="myDocumentsList" style="display:flex; flex-direction:column; gap:10px;">
+        <div style="font-size:13px; color:var(--text-dim);">Loading your documents...</div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
     let currentFile = null;
     const RAG_UPLOAD_MAX_MB = 15;
-    const RAG_UPLOAD_EXTENSIONS = ['.txt', '.md', '.py', '.json', '.csv', '.yaml', '.yml', '.html', '.js', '.ts', '.css', '.pdf', '.docx'];
+    const RAG_UPLOAD_EXTENSIONS = ['.txt', '.md', '.py', '.json', '.csv', '.yaml', '.yml', '.html', '.js', '.ts', '.css', '.pdf', '.docx', '.png', '.jpg', '.jpeg', '.webp'];
 
     function setRagUploadStatus(message, state = 'info') {
         const status = document.getElementById('ragUploadStatus');
@@ -138,6 +157,7 @@
                 uploadButton.style.display = 'none';
                 document.getElementById('fileInput').value = '';
                 currentFile = null;
+                loadMyDocuments();
             } catch (err) {
                 window.hideLoader();
                 window.showToast(err.message, 'error');
@@ -170,7 +190,86 @@
             dropZone.style.borderColor = 'var(--border-card)';
         });
         dropZone.addEventListener('drop', handleRagDrop);
+        loadMyDocuments();
     });
+
+    async function loadMyDocuments() {
+        const listEl = document.getElementById('myDocumentsList');
+        if (!listEl) return;
+        try {
+            const token = localStorage.getItem('ajax_session_token') || localStorage.getItem('ajax_token');
+            const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+            const res = await fetch('/api/documents', { headers, credentials: 'same-origin' });
+            if (!res.ok) throw new Error(`HTTP ${res.status}`);
+            const data = await res.json();
+            const docs = Array.isArray(data.documents) ? data.documents : [];
+            if (!docs.length) {
+                listEl.innerHTML = '<div style="font-size:13px; color:var(--text-dim); padding:10px 0;">No documents uploaded yet. Upload a PDF, DOCX, image, or text file above.</div>';
+                return;
+            }
+            listEl.innerHTML = '';
+            docs.forEach(doc => {
+                const row = document.createElement('div');
+                row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border-subtle);';
+
+                const left = document.createElement('div');
+                left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+                const icon = document.createElement('i');
+                icon.className = 'fa-solid fa-file-lines';
+                icon.style.cssText = 'color:var(--accent-cyan); font-size:16px;';
+
+                const info = document.createElement('div');
+                info.style.cssText = 'min-width:0;';
+                const nameEl = document.createElement('div');
+                nameEl.style.cssText = 'font-weight:600; font-size:13.5px; color:var(--text-main); word-break:break-all;';
+                nameEl.textContent = doc.file_name || 'Document';
+                const metaEl = document.createElement('div');
+                metaEl.style.cssText = 'font-size:11.5px; color:var(--text-dim); margin-top:2px;';
+                metaEl.textContent = `${doc.chunks || 0} RAG chunk(s)`;
+
+                info.appendChild(nameEl);
+                info.appendChild(metaEl);
+                left.appendChild(icon);
+                left.appendChild(info);
+
+                const delBtn = document.createElement('button');
+                delBtn.type = 'button';
+                delBtn.className = 'btn-secondary';
+                delBtn.style.cssText = 'padding:6px 12px; font-size:12px; gap:6px; color:#fda4af; border-color:rgba(244,63,94,0.35); background:rgba(244,63,94,0.08); flex-shrink:0;';
+                delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Delete</span>';
+                delBtn.onclick = () => deleteMyDocument(doc.source || doc.file_name, doc.file_name, delBtn);
+
+                row.appendChild(left);
+                row.appendChild(delBtn);
+                listEl.appendChild(row);
+            });
+        } catch (err) {
+            listEl.innerHTML = `<div style="font-size:13px; color:#fda4af;">Could not load documents: ${err.message}</div>`;
+        }
+    }
+
+    async function deleteMyDocument(source, fileName, btn) {
+        if (!confirm(`Delete "${fileName || 'this document'}" from your RAG knowledge store?`)) return;
+        if (btn) btn.disabled = true;
+        try {
+            const token = localStorage.getItem('ajax_session_token') || localStorage.getItem('ajax_token');
+            const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
+            const res = await fetch(`/api/documents?source=${encodeURIComponent(source)}`, {
+                method: 'DELETE',
+                headers,
+                credentials: 'same-origin'
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
+            }
+            if (window.showToast) window.showToast(`Deleted "${fileName}" (${data.removed_chunks || 0} chunks).`, 'success');
+            await loadMyDocuments();
+        } catch (err) {
+            if (window.showToast) window.showToast(err.message, 'error');
+            if (btn) btn.disabled = false;
+        }
+    }
 
     async function queryRagDocuments() {
         const query = document.getElementById('ragQueryInput').value.trim();

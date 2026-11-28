@@ -339,11 +339,47 @@ class RAGStore:
         return sorted(grouped.values(), key=lambda x: x["uploaded_at"], reverse=True)
 
     def remove_source(self, source: str, user_id: str = SYSTEM_SCOPE) -> int:
-        """Remove all indexed chunks belonging to one document source."""
+        """Remove all indexed chunks belonging to one document source for the owning user."""
         self._ensure_initialized()
-        source_path = os.path.abspath(os.path.normpath(source))
-        removed = self._remove_source_from_memory(source_path, user_id=user_id)
-        self._remove_source_from_mongo(source_path, user_id=user_id)
+        if not source:
+            return 0
+        target_key = self._source_key(source)
+        matched_sources = {
+            doc.get("source")
+            for doc in self.documents
+            if doc.get("user_id", SYSTEM_SCOPE) == user_id
+            and (
+                doc.get("source") == source
+                or self._source_key(doc.get("source")) == target_key
+                or doc.get("file_name") == source
+            )
+        }
+        before = len(self.documents)
+        self.documents = [
+            doc for doc in self.documents
+            if not (
+                doc.get("user_id", SYSTEM_SCOPE) == user_id
+                and (
+                    doc.get("source") in matched_sources
+                    or doc.get("source") == source
+                    or self._source_key(doc.get("source")) == target_key
+                    or doc.get("file_name") == source
+                )
+            )
+        ]
+        removed = before - len(self.documents)
+        if is_mongo_active():
+            try:
+                mongo_targets = list({s for s in matched_sources if s} | {source})
+                get_mongo_db().rag_documents.delete_many({
+                    "user_id": user_id,
+                    "$or": [
+                        {"source": {"$in": mongo_targets}},
+                        {"file_name": source},
+                    ],
+                })
+            except Exception as e:
+                ajax_logger.warning(f"Failed removing RAG chunks from MongoDB: {e}")
         return removed
 
     def get_stats(self) -> Dict[str, Any]:

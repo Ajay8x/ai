@@ -219,3 +219,16 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
 async def list_my_documents(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
     """Return ONLY the authenticated user's uploaded RAG documents."""
     return {"documents": rag_store.list_user_documents(current_user["id"])}
+
+
+@upload_router.delete("/documents")
+async def delete_my_document(source: str, current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Delete ONLY a document owned by the current authenticated user."""
+    target = (source or "").strip()
+    if not target:
+        raise HTTPException(status_code=400, detail="Document source is required.")
+    removed = rag_store.remove_source(target, user_id=current_user["id"])
+    if removed <= 0:
+        raise HTTPException(status_code=404, detail="Document not found in your account.")
+    ajax_logger.info(f"User {current_user['id']} deleted RAG document '{target}' ({removed} chunks).")
+    return {"success": True, "removed_chunks": removed, "message": "Document deleted successfully."}
