@@ -740,7 +740,8 @@
         "today's whether",
         "what is time",
         "explain how graphrag works with an ascii diagram",
-        "what in mango  mango"
+        "what in mango  mango",
+        "how graphrag works"
       ],
       "tool": "get_system_time"
     },
@@ -864,7 +865,9 @@
         "what is darkweb",
         "mobile phone ka invention kisane kiya tha",
         "what is modi in india",
-        "isame kya hai"
+        "isame kya hai",
+        "explain persona/tone in detail with example",
+        "explain offline indexing phase in detail with example"
       ],
       "tool": "search_wikipedia"
     },
@@ -1652,7 +1655,8 @@
         "search all pdf files",
         "computer me assignment file dhundo",
         "find downloads folder",
-        "locate text documents"
+        "locate text documents",
+        "explain two-phase system in detail with example"
       ],
       "tool": "search_files"
     },
@@ -1709,7 +1713,8 @@
         "hello how are you  how can i help you",
         "your name",
         "what are the latest ai developments today?",
-        "name"
+        "name",
+        "tum kaisi ho"
       ],
       "tool": null,
       "response": "I can assist with: Opening apps, system metrics, web searches, YouTube playback, file management, taking screenshots, volume control, weather, timers, and multi-turn conversations!"
