@@ -867,7 +867,8 @@
         "what is modi in india",
         "isame kya hai",
         "explain persona/tone in detail with example",
-        "explain offline indexing phase in detail with example"
+        "explain offline indexing phase in detail with example",
+        "explain arrow keys in detail with example"
       ],
       "tool": "search_wikipedia"
     },
@@ -1109,7 +1110,8 @@
         "devotional bhajans play karo youtube pe",
         "devotional bhajans bajao",
         "devotional bhajans sunao",
-        "play song arijit singh"
+        "play song arijit singh",
+        "play a song arijit singh"
       ],
       "tool": "play_youtube"
     },
