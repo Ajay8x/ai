@@ -69,9 +69,12 @@
             </h3>
             <div style="font-size:12px; color:var(--text-dim); margin-top:3px;">Only documents uploaded by your account are shown here. You can delete them anytime.</div>
         </div>
-        <button class="btn-secondary" onclick="loadMyDocuments()" style="padding:7px 12px; font-size:12px; gap:6px;">
-            <i class="fa-solid fa-rotate"></i><span>Refresh</span>
-        </button>
+        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+            <input type="text" id="myDocsSearchInput" class="form-input" placeholder="Search my documents..." oninput="filterMyDocuments()" style="padding:7px 12px; font-size:12.5px; width:220px;">
+            <button class="btn-secondary" onclick="loadMyDocuments()" style="padding:7px 12px; font-size:12px; gap:6px;">
+                <i class="fa-solid fa-rotate"></i><span>Refresh</span>
+            </button>
+        </div>
     </div>
     <div id="myDocumentsList" style="display:flex; flex-direction:column; gap:10px;">
         <div style="font-size:13px; color:var(--text-dim);">Loading your documents...</div>
@@ -193,6 +196,66 @@
         loadMyDocuments();
     });
 
+    let myUploadedDocs = [];
+
+    function renderMyDocuments(docs) {
+        const listEl = document.getElementById('myDocumentsList');
+        if (!listEl) return;
+        if (!myUploadedDocs.length) {
+            listEl.innerHTML = '<div style="font-size:13px; color:var(--text-dim); padding:10px 0;">No documents uploaded yet. Upload a PDF, DOCX, image, or text file above.</div>';
+            return;
+        }
+        if (!docs.length) {
+            listEl.innerHTML = '<div style="font-size:13px; color:var(--text-dim); padding:10px 0;">No matching documents found.</div>';
+            return;
+        }
+        listEl.innerHTML = '';
+        docs.forEach(doc => {
+            const row = document.createElement('div');
+            row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border-subtle);';
+
+            const left = document.createElement('div');
+            left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
+            const icon = document.createElement('i');
+            icon.className = 'fa-solid fa-file-lines';
+            icon.style.cssText = 'color:var(--accent-cyan); font-size:16px;';
+
+            const info = document.createElement('div');
+            info.style.cssText = 'min-width:0;';
+            const nameEl = document.createElement('div');
+            nameEl.style.cssText = 'font-weight:600; font-size:13.5px; color:var(--text-main); word-break:break-all;';
+            nameEl.textContent = doc.file_name || 'Document';
+            const metaEl = document.createElement('div');
+            metaEl.style.cssText = 'font-size:11.5px; color:var(--text-dim); margin-top:2px;';
+            metaEl.textContent = `${doc.chunks || 0} RAG chunk(s)`;
+
+            info.appendChild(nameEl);
+            info.appendChild(metaEl);
+            left.appendChild(icon);
+            left.appendChild(info);
+
+            const delBtn = document.createElement('button');
+            delBtn.type = 'button';
+            delBtn.className = 'btn-secondary';
+            delBtn.style.cssText = 'padding:6px 12px; font-size:12px; gap:6px; color:#fda4af; border-color:rgba(244,63,94,0.35); background:rgba(244,63,94,0.08); flex-shrink:0;';
+            delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Delete</span>';
+            delBtn.onclick = () => deleteMyDocument(doc.source || doc.file_name, doc.file_name, delBtn);
+
+            row.appendChild(left);
+            row.appendChild(delBtn);
+            listEl.appendChild(row);
+        });
+    }
+
+    function filterMyDocuments() {
+        const q = (document.getElementById('myDocsSearchInput')?.value || '').trim().toLowerCase();
+        if (!q) {
+            renderMyDocuments(myUploadedDocs);
+            return;
+        }
+        renderMyDocuments(myUploadedDocs.filter(d => (d.file_name || '').toLowerCase().includes(q)));
+    }
+
     async function loadMyDocuments() {
         const listEl = document.getElementById('myDocumentsList');
         if (!listEl) return;
@@ -202,47 +265,8 @@
             const res = await fetch('/api/documents', { headers, credentials: 'same-origin' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
-            const docs = Array.isArray(data.documents) ? data.documents : [];
-            if (!docs.length) {
-                listEl.innerHTML = '<div style="font-size:13px; color:var(--text-dim); padding:10px 0;">No documents uploaded yet. Upload a PDF, DOCX, image, or text file above.</div>';
-                return;
-            }
-            listEl.innerHTML = '';
-            docs.forEach(doc => {
-                const row = document.createElement('div');
-                row.style.cssText = 'display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,0.03); border:1px solid var(--border-subtle);';
-
-                const left = document.createElement('div');
-                left.style.cssText = 'display:flex; align-items:center; gap:10px; min-width:0;';
-                const icon = document.createElement('i');
-                icon.className = 'fa-solid fa-file-lines';
-                icon.style.cssText = 'color:var(--accent-cyan); font-size:16px;';
-
-                const info = document.createElement('div');
-                info.style.cssText = 'min-width:0;';
-                const nameEl = document.createElement('div');
-                nameEl.style.cssText = 'font-weight:600; font-size:13.5px; color:var(--text-main); word-break:break-all;';
-                nameEl.textContent = doc.file_name || 'Document';
-                const metaEl = document.createElement('div');
-                metaEl.style.cssText = 'font-size:11.5px; color:var(--text-dim); margin-top:2px;';
-                metaEl.textContent = `${doc.chunks || 0} RAG chunk(s)`;
-
-                info.appendChild(nameEl);
-                info.appendChild(metaEl);
-                left.appendChild(icon);
-                left.appendChild(info);
-
-                const delBtn = document.createElement('button');
-                delBtn.type = 'button';
-                delBtn.className = 'btn-secondary';
-                delBtn.style.cssText = 'padding:6px 12px; font-size:12px; gap:6px; color:#fda4af; border-color:rgba(244,63,94,0.35); background:rgba(244,63,94,0.08); flex-shrink:0;';
-                delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Delete</span>';
-                delBtn.onclick = () => deleteMyDocument(doc.source || doc.file_name, doc.file_name, delBtn);
-
-                row.appendChild(left);
-                row.appendChild(delBtn);
-                listEl.appendChild(row);
-            });
+            myUploadedDocs = Array.isArray(data.documents) ? data.documents : [];
+            filterMyDocuments();
         } catch (err) {
             listEl.innerHTML = `<div style="font-size:13px; color:#fda4af;">Could not load documents: ${err.message}</div>`;
         }
