@@ -680,14 +680,33 @@
         return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
     }
 
-    function toggleChatVoiceDictation() {
+    let voiceConversationMode = false;
+
+    function startChatVoiceLoop(silentToast = false) {
         const input = document.getElementById('fullChatInput');
         const micBtn = document.getElementById('chatMicBtn');
+        if (!input || !micBtn) return;
+
         if (window.toggleVoiceDictation) {
-            window.toggleVoiceDictation(input, micBtn);
+            window.toggleVoiceDictation(
+                input,
+                micBtn,
+                (spokenText) => {
+                    if (spokenText && spokenText.trim()) {
+                        sendFullChatMessage(true);
+                    }
+                },
+                {
+                    continuous: false,
+                    silentToast,
+                    onCancel: () => {
+                        voiceConversationMode = false;
+                    }
+                }
+            );
         } else {
-            // Native Web Speech fallback if not hooked
             if (!('webkitSpeechRecognition' in window || 'SpeechRecognition' in window)) {
+                voiceConversationMode = false;
                 if (window.showToast) window.showToast('Voice dictation not supported in this browser.', 'warning');
                 return;
             }
@@ -695,24 +714,42 @@
             const recognizer = new SpeechRec();
             recognizer.lang = (window.ajaxState ? window.ajaxState.getLanguage() : 'en') === 'hi' ? 'hi-IN' : 'en-US';
             recognizer.continuous = false;
-            recognizer.interimResults = false;
+            recognizer.interimResults = true;
 
-            micBtn.classList.add('recording-pulse');
-            if (window.showToast) window.showToast('Listening... Speak now.', 'info');
+            micBtn.classList.add('recording', 'recording-pulse');
+            if (window.showToast && !silentToast) window.showToast('Listening... Speak now.', 'info');
 
+            let captured = '';
             recognizer.onresult = (evt) => {
-                const text = evt.results[0][0].transcript;
-                input.value = (input.value ? input.value + ' ' : '') + text;
+                captured = Array.from(evt.results).map(r => r[0].transcript).join(' ').trim();
+                input.value = captured;
                 input.focus();
             };
             recognizer.onerror = () => {
-                micBtn.classList.remove('recording-pulse');
+                voiceConversationMode = false;
+                micBtn.classList.remove('recording', 'recording-pulse');
             };
             recognizer.onend = () => {
-                micBtn.classList.remove('recording-pulse');
+                micBtn.classList.remove('recording', 'recording-pulse');
+                if (input.value && input.value.trim()) {
+                    sendFullChatMessage(true);
+                } else {
+                    voiceConversationMode = false;
+                }
             };
             recognizer.start();
         }
+    }
+
+    function toggleChatVoiceDictation() {
+        if (window.isVoiceDictating && window.isVoiceDictating()) {
+            voiceConversationMode = false;
+            if (window.stopVoiceDictation) window.stopVoiceDictation();
+            return;
+        }
+        if (window.stopSpeech) window.stopSpeech();
+        voiceConversationMode = true;
+        startChatVoiceLoop(false);
     }
     window.toggleChatVoiceDictation = toggleChatVoiceDictation;
 
@@ -1099,7 +1136,10 @@
         }
     }
 
-    async function sendFullChatMessage() {
+    async function sendFullChatMessage(fromVoice = false) {
+        if (!fromVoice) {
+            voiceConversationMode = false;
+        }
         const input = document.getElementById('fullChatInput');
         const text = input.value.trim();
         if (!text || isFullStreaming) return;
@@ -1216,10 +1256,27 @@
                 });
             }
 
-            // Speak response if voice is enabled
-            if (window.ajaxState && window.ajaxState.isVoiceEnabled() && fullResponse && window.speakText) {
+            // Speak response if voice is enabled or ChatGPT-style voice conversation is active, then auto-listen again
+            const shouldSpeak = (window.ajaxState && window.ajaxState.isVoiceEnabled()) || voiceConversationMode;
+            const resumeVoiceLoop = () => {
+                if (voiceConversationMode && !isFullStreaming) {
+                    setTimeout(() => {
+                        if (voiceConversationMode && !isFullStreaming) {
+                            startChatVoiceLoop(true);
+                        }
+                    }, 350);
+                }
+            };
+            if (shouldSpeak && fullResponse && window.speakText) {
                 if (window.playAudioTone) window.playAudioTone('message');
-                window.speakText(fullResponse, window.ajaxState.getLanguage());
+                window.speakText(
+                    fullResponse,
+                    window.ajaxState ? window.ajaxState.getLanguage() : 'en',
+                    voiceConversationMode,
+                    resumeVoiceLoop
+                );
+            } else {
+                resumeVoiceLoop();
             }
         }
     }

@@ -312,21 +312,40 @@
         return cleaned;
     }
 
-    window.speakText = function(text, lang = null, force = false) {
+    window._activeUtterance = null;
+    window._ttsManualCancel = false;
+
+    window.speakText = function(text, lang = null, force = false, onEndCallback = null) {
+        let endInvoked = false;
+        const invokeOnEnd = () => {
+            if (endInvoked) return;
+            endInvoked = true;
+            if (typeof onEndCallback === 'function') {
+                try { onEndCallback(); } catch (cbErr) { console.warn('[TTS] onEnd callback error:', cbErr); }
+            }
+        };
+
         if (!('speechSynthesis' in window)) {
             console.warn('[TTS] Speech synthesis not supported in this browser.');
+            invokeOnEnd();
             return;
         }
 
         // If not forced and voice is toggled off in settings, do not speak
         if (!force && window.ajaxState && !window.ajaxState.isVoiceEnabled()) {
             console.log('[TTS] Voice output is disabled in settings.');
+            invokeOnEnd();
             return;
         }
 
         try {
             const clean = cleanTextForSpeech(text);
-            if (!clean) return;
+            if (!clean) {
+                invokeOnEnd();
+                return;
+            }
+
+            window._ttsManualCancel = false;
 
             // Only cancel if actively speaking
             if (window.speechSynthesis.speaking) {
@@ -396,12 +415,16 @@
                 console.log('[TTS] Speech finished.');
                 if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
                 window._activeUtterance = null;
+                invokeOnEnd();
             };
 
             utterance.onerror = (e) => {
                 console.warn('[TTS] Speech error or interrupted:', e);
                 if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
                 window._activeUtterance = null;
+                if (!window._ttsManualCancel) {
+                    invokeOnEnd();
+                }
             };
 
             // Immediate resume and speak directly in the user gesture context!
@@ -417,10 +440,12 @@
 
         } catch (err) {
             console.error('[TTS] SpeechSynthesis error:', err);
+            invokeOnEnd();
         }
     };
 
     window.stopSpeech = function() {
+        window._ttsManualCancel = true;
         if ('speechSynthesis' in window) {
             try {
                 if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
@@ -437,36 +462,51 @@
     let isDictating = false;
     let activeDictationTarget = null;
     let activeDictationBtn = null;
+    let manualStopRequested = false;
 
-    window.toggleVoiceDictation = function(inputEl, micBtn, onFinishCallback) {
+    window.isVoiceDictating = function() {
+        return isDictating;
+    };
+
+    window.toggleVoiceDictation = function(inputEl, micBtn, onFinishCallback, options = {}) {
         if (!inputEl) return;
         const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
         if (!SpeechRec) {
             window.showToast('Voice typing requires Chrome, Edge, or a Web Speech supported browser.', 'warning');
+            if (options && typeof options.onCancel === 'function') options.onCancel();
             return;
         }
 
-        // If currently recording this target, toggle off
+        // If currently recording this target, toggle off manually (do not auto-send)
         if (isDictating && activeDictationTarget === inputEl) {
+            manualStopRequested = true;
             window.stopVoiceDictation();
+            if (options && typeof options.onCancel === 'function') options.onCancel();
             return;
         }
 
         // If currently recording another target, cancel that first
         if (isDictating) {
+            manualStopRequested = true;
             window.stopVoiceDictation();
+        }
+
+        // Stop any active AI TTS before listening so mic does not capture AI voice
+        if (window.stopSpeech) {
+            window.stopSpeech();
         }
 
         try {
             globalRecognition = new SpeechRec();
             const currentLang = window.ajaxState ? window.ajaxState.getLanguage() : 'en';
             globalRecognition.lang = currentLang === 'hi' ? 'hi-IN' : 'en-US';
-            globalRecognition.continuous = true;
+            globalRecognition.continuous = options && options.continuous === true;
             globalRecognition.interimResults = true;
 
             activeDictationTarget = inputEl;
             activeDictationBtn = micBtn;
             isDictating = true;
+            manualStopRequested = false;
 
             // Save original placeholder
             if (!inputEl.getAttribute('data-original-ph')) {
@@ -476,7 +516,7 @@
             const existingValue = inputEl.value;
 
             if (micBtn) {
-                micBtn.classList.add('recording');
+                micBtn.classList.add('recording', 'recording-pulse');
                 const micIcon = micBtn.querySelector('i');
                 if (micIcon) micIcon.className = 'fa-solid fa-microphone-lines';
             }
@@ -485,9 +525,9 @@
                 window.playAudioTone('on');
             }
 
-            inputEl.setAttribute('placeholder', currentLang === 'hi' ? 'बोलिए... टाइप हो रहा है...' : 'Listening... speak now...');
-            if (window.showToast) {
-                window.showToast(currentLang === 'hi' ? 'वॉयस टाइपिंग चालू है... बोलिए' : 'Voice typing active... Speak now', 'info');
+            inputEl.setAttribute('placeholder', currentLang === 'hi' ? 'सुन रहा हूँ... बोलिए...' : 'Listening... speak now...');
+            if (window.showToast && !(options && options.silentToast)) {
+                window.showToast(currentLang === 'hi' ? 'सुन रहा हूँ... बोलिए' : 'Listening... Speak now', 'info');
             }
 
             let sessionFinalText = existingValue ? existingValue + ' ' : '';
@@ -508,18 +548,29 @@
 
             globalRecognition.onerror = (e) => {
                 console.warn('[STT] Speech recognition error:', e.error);
-                if (e.error === 'not-allowed') {
+                if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+                    manualStopRequested = true;
                     window.showToast('Microphone access denied. Please allow microphone permission.', 'error');
-                } else if (e.error !== 'no-speech') {
+                } else if (e.error === 'no-speech' || e.error === 'aborted') {
+                    manualStopRequested = true;
+                    if (e.error === 'no-speech' && window.showToast) {
+                        window.showToast(currentLang === 'hi' ? 'कोई आवाज़ नहीं सुनी — माइक बंद किया।' : 'No speech detected — mic stopped.', 'info');
+                    }
+                } else {
+                    manualStopRequested = true;
                     window.showToast(`Voice typing: ${e.error}`, 'warning');
                 }
                 window.stopVoiceDictation();
             };
 
             globalRecognition.onend = () => {
+                const shouldAutoSend = !manualStopRequested;
+                const finalText = (inputEl.value || '').trim();
                 window.stopVoiceDictation();
-                if (onFinishCallback && typeof onFinishCallback === 'function') {
-                    onFinishCallback(inputEl.value);
+                if (shouldAutoSend && finalText && onFinishCallback && typeof onFinishCallback === 'function') {
+                    onFinishCallback(finalText);
+                } else if (options && typeof options.onCancel === 'function') {
+                    options.onCancel();
                 }
             };
 
@@ -527,7 +578,9 @@
 
         } catch (err) {
             console.error('[STT] Failed to start speech recognition:', err);
+            manualStopRequested = true;
             window.stopVoiceDictation();
+            if (options && typeof options.onCancel === 'function') options.onCancel();
         }
     };
 
@@ -542,7 +595,7 @@
             globalRecognition = null;
         }
         if (activeDictationBtn) {
-            activeDictationBtn.classList.remove('recording');
+            activeDictationBtn.classList.remove('recording', 'recording-pulse');
             const micIcon = activeDictationBtn.querySelector('i');
             if (micIcon) micIcon.className = 'fa-solid fa-microphone';
         }

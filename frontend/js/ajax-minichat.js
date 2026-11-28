@@ -72,9 +72,14 @@
         const miniMicBtn = document.getElementById('miniChatMicBtn');
         if (miniMicBtn) {
             miniMicBtn.addEventListener('click', () => {
-                if (window.toggleVoiceDictation) {
-                    window.toggleVoiceDictation(miniChatInput, miniMicBtn);
+                if (window.isVoiceDictating && window.isVoiceDictating()) {
+                    window._miniVoiceConversationMode = false;
+                    if (window.stopVoiceDictation) window.stopVoiceDictation();
+                    return;
                 }
+                if (window.stopSpeech) window.stopSpeech();
+                window._miniVoiceConversationMode = true;
+                startMiniVoiceLoop(false);
             });
         }
 
@@ -99,7 +104,31 @@
         }
     }
 
-    async function sendMiniChatMessage() {
+    function startMiniVoiceLoop(silentToast = false) {
+        const miniMicBtn = document.getElementById('miniChatMicBtn');
+        if (!miniChatInput || !miniMicBtn || !window.toggleVoiceDictation) return;
+        window.toggleVoiceDictation(
+            miniChatInput,
+            miniMicBtn,
+            (spokenText) => {
+                if (spokenText && spokenText.trim()) {
+                    sendMiniChatMessage(true);
+                }
+            },
+            {
+                continuous: false,
+                silentToast,
+                onCancel: () => {
+                    window._miniVoiceConversationMode = false;
+                }
+            }
+        );
+    }
+
+    async function sendMiniChatMessage(fromVoice = false) {
+        if (!fromVoice) {
+            window._miniVoiceConversationMode = false;
+        }
         const text = miniChatInput.value.trim();
         if (!text || isStreaming) return;
 
@@ -190,9 +219,22 @@
         } finally {
             isStreaming = false;
 
-            // Speak response if voice is enabled
-            if (window.ajaxState && window.ajaxState.isVoiceEnabled() && fullText && window.speakText) {
-                window.speakText(fullText, lang);
+            // Speak response if voice is enabled or voice conversation is active, then auto-listen again
+            const miniVoiceActive = Boolean(window._miniVoiceConversationMode);
+            const shouldSpeak = (window.ajaxState && window.ajaxState.isVoiceEnabled()) || miniVoiceActive;
+            const resumeMiniVoice = () => {
+                if (window._miniVoiceConversationMode && !isStreaming) {
+                    setTimeout(() => {
+                        if (window._miniVoiceConversationMode && !isStreaming) {
+                            startMiniVoiceLoop(true);
+                        }
+                    }, 350);
+                }
+            };
+            if (shouldSpeak && fullText && window.speakText) {
+                window.speakText(fullText, lang, miniVoiceActive, resumeMiniVoice);
+            } else {
+                resumeMiniVoice();
             }
         }
     }
