@@ -734,7 +734,12 @@
         "aaj ka din aur tarikh kya hai",
         "current world time",
         "today date",
-        "what is time"
+        "what is time",
+        "explain how graphrag works with an ascii diagram",
+        "how graphrag works",
+        "what in mango  mango",
+        "what is ai",
+        "today's whether"
       ],
       "tool": "get_system_time"
     },
@@ -799,7 +804,8 @@
         "india ke bare me batao",
         "modi ka pura nam",
         "is pdf ka info do pura",
-        "u.p. scholarship x26 fee reimbursement online system.pdf is ready for questions  is pdf me"
+        "u.p. scholarship x26 fee reimbursement online system.pdf is ready for questions  is pdf me",
+        "sanjay resume123.pdf isake bare me batao"
       ],
       "tool": "search_web"
     },
@@ -837,7 +843,7 @@
         "explain quantum computing in simple terms",
         "what is your name",
         "what is ai",
-        "व्हाट इस बनाना",
+        "\u0935\u094d\u0939\u093e\u091f \u0907\u0938 \u092c\u0928\u093e\u0928\u093e",
         "what is inheritance",
         "what is onion",
         "what",
