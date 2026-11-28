@@ -248,25 +248,43 @@ async def list_my_documents(current_user: Dict[str, Any] = Depends(require_authe
 async def delete_my_document(
     source: str,
     owner_id: str = "",
+    delete_from: str = "all",
     current_user: Dict[str, Any] = Depends(require_authenticated_user),
 ):
-    """Delete a RAG document from Memory, MongoDB, and Cloudinary (never touches learned training data).
+    """Delete a RAG document from Memory, MongoDB, and/or Cloudinary (never touches learned training data).
 
-    Regular users can delete ONLY their own documents. Admins can delete any user's document.
+    Regular users can delete ONLY their own documents (all locations).
+    Admins can delete any user's document and choose target scope: 'all', 'rag', or 'cloudinary'.
     """
     target = (source or "").strip()
     if not target:
         raise HTTPException(status_code=400, detail="Document source is required.")
 
+    scope = (delete_from or "all").strip().lower()
+    if scope not in {"all", "rag", "cloudinary"}:
+        raise HTTPException(status_code=400, detail="Invalid delete_from option. Use 'all', 'rag', or 'cloudinary'.")
+
     is_admin = current_user.get("role") == "admin"
+    if not is_admin and scope != "all":
+        raise HTTPException(status_code=403, detail="Only admins can choose selective delete targets.")
+
     target_user_id = owner_id.strip() if (is_admin and owner_id.strip()) else current_user["id"]
 
-    removed, cloud_targets = rag_store.remove_source_with_meta(target, user_id=target_user_id)
-    if removed <= 0:
-        raise HTTPException(status_code=404, detail="Document not found.")
+    removed = 0
+    cloud_targets = []
+    if scope == "cloudinary":
+        matched_count, cloud_targets = rag_store.get_cloud_targets_and_clear(target, user_id=target_user_id, clear_meta=True)
+        if matched_count <= 0:
+            raise HTTPException(status_code=404, detail="Document not found.")
+        if not cloud_targets:
+            raise HTTPException(status_code=400, detail="This document has no Cloudinary backup linked.")
+    else:
+        removed, cloud_targets = rag_store.remove_source_with_meta(target, user_id=target_user_id)
+        if removed <= 0:
+            raise HTTPException(status_code=404, detail="Document not found.")
 
     cloud_deleted = 0
-    if cloud_targets and config.cloud_name and config.cloud_api_key and config.cloud_api_secret:
+    if scope in {"all", "cloudinary"} and cloud_targets and config.cloud_name and config.cloud_api_key and config.cloud_api_secret:
         try:
             import cloudinary
             import cloudinary.uploader
@@ -284,13 +302,19 @@ async def delete_my_document(
         except Exception as ce:
             ajax_logger.warning(f"Cloudinary client notice: {ce}")
 
+    scope_messages = {
+        "all": "Document deleted from RAG & Cloudinary (learned AI knowledge preserved).",
+        "rag": "Document deleted from Memory & MongoDB RAG (Cloudinary & learned AI knowledge preserved).",
+        "cloudinary": "Document deleted from Cloudinary (Memory, MongoDB RAG & learned AI knowledge preserved).",
+    }
     ajax_logger.info(
-        f"Actor {current_user['id']} deleted RAG document '{target}' for user {target_user_id} "
+        f"Actor {current_user['id']} deleted document '{target}' (scope={scope}) for user {target_user_id} "
         f"({removed} chunks, {cloud_deleted} Cloudinary asset(s))."
     )
     return {
         "success": True,
+        "delete_from": scope,
         "removed_chunks": removed,
         "cloud_deleted": cloud_deleted,
-        "message": "Document deleted from RAG & Cloudinary (learned AI knowledge preserved).",
+        "message": scope_messages[scope],
     }

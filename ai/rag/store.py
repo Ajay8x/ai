@@ -369,11 +369,8 @@ class RAGStore:
             grouped[key]["chunks"] += 1
         return sorted(grouped.values(), key=lambda x: x["uploaded_at"], reverse=True)
 
-    def remove_source_with_meta(self, source: str, user_id: str = SYSTEM_SCOPE) -> Tuple[int, List[Tuple[str, str]]]:
-        """Remove all indexed chunks belonging to one document source for the owning user and return Cloudinary targets."""
-        self._ensure_initialized()
-        if not source:
-            return 0, []
+    def _match_source_docs(self, source: str, user_id: str) -> Tuple[List[Dict[str, Any]], str, set]:
+        """Find all in-memory chunks belonging to a document source for a given user."""
         target_key = self._source_key(source)
         matched_docs = [
             doc for doc in self.documents
@@ -385,11 +382,58 @@ class RAGStore:
             )
         ]
         matched_sources = {doc.get("source") for doc in matched_docs if doc.get("source")}
-        cloud_targets = list({
+        return matched_docs, target_key, matched_sources
+
+    @staticmethod
+    def _extract_cloud_targets(docs: List[Dict[str, Any]]) -> List[Tuple[str, str]]:
+        """Extract unique (public_id, resource_type) pairs from matched chunks."""
+        return list({
             (doc.get("cloud_public_id"), doc.get("cloud_resource_type") or "raw")
-            for doc in matched_docs
+            for doc in docs
             if doc.get("cloud_public_id")
         })
+
+    def get_cloud_targets_and_clear(
+        self,
+        source: str,
+        user_id: str = SYSTEM_SCOPE,
+        clear_meta: bool = True,
+    ) -> Tuple[int, List[Tuple[str, str]]]:
+        """Return Cloudinary targets for a document and optionally clear cloud metadata while keeping RAG chunks."""
+        self._ensure_initialized()
+        if not source:
+            return 0, []
+        matched_docs, _, matched_sources = self._match_source_docs(source, user_id)
+        cloud_targets = self._extract_cloud_targets(matched_docs)
+        if clear_meta and matched_docs:
+            for doc in matched_docs:
+                doc.pop("cloud_public_id", None)
+                doc.pop("cloud_resource_type", None)
+                doc.pop("cloud_url", None)
+            if is_mongo_active():
+                try:
+                    mongo_targets = list({s for s in matched_sources if s} | {source})
+                    get_mongo_db().rag_documents.update_many(
+                        {
+                            "user_id": user_id,
+                            "$or": [
+                                {"source": {"$in": mongo_targets}},
+                                {"file_name": source},
+                            ],
+                        },
+                        {"$unset": {"cloud_public_id": "", "cloud_resource_type": "", "cloud_url": ""}},
+                    )
+                except Exception as e:
+                    ajax_logger.warning(f"Failed clearing Cloudinary metadata in MongoDB: {e}")
+        return len(matched_docs), cloud_targets
+
+    def remove_source_with_meta(self, source: str, user_id: str = SYSTEM_SCOPE) -> Tuple[int, List[Tuple[str, str]]]:
+        """Remove all indexed chunks belonging to one document source for the owning user and return Cloudinary targets."""
+        self._ensure_initialized()
+        if not source:
+            return 0, []
+        matched_docs, target_key, matched_sources = self._match_source_docs(source, user_id)
+        cloud_targets = self._extract_cloud_targets(matched_docs)
         before = len(self.documents)
         self.documents = [
             doc for doc in self.documents

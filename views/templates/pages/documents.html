@@ -245,15 +245,45 @@
             left.appendChild(icon);
             left.appendChild(info);
 
+            const actions = document.createElement('div');
+            actions.style.cssText = 'display:flex; align-items:center; gap:8px; flex-shrink:0; flex-wrap:wrap;';
+
+            let scopeSelect = null;
+            if (docsIsAdmin) {
+                scopeSelect = document.createElement('select');
+                scopeSelect.setAttribute('aria-label', 'Delete target');
+                scopeSelect.style.cssText = 'padding:5px 8px; font-size:12px; border-radius:8px; background:var(--bg-card, #111827); color:var(--text-main); border:1px solid var(--border-subtle); cursor:pointer;';
+                const options = [
+                    { value: 'all', label: 'All (RAG + Cloudinary)' },
+                    { value: 'rag', label: 'Only RAG (Memory + MongoDB)' },
+                    { value: 'cloudinary', label: doc.cloud_url ? 'Only Cloudinary' : 'Only Cloudinary (N/A)', disabled: !doc.cloud_url }
+                ];
+                options.forEach(opt => {
+                    const o = document.createElement('option');
+                    o.value = opt.value;
+                    o.textContent = opt.label;
+                    if (opt.disabled) o.disabled = true;
+                    scopeSelect.appendChild(o);
+                });
+                actions.appendChild(scopeSelect);
+            }
+
             const delBtn = document.createElement('button');
             delBtn.type = 'button';
             delBtn.className = 'btn-secondary';
             delBtn.style.cssText = 'padding:6px 12px; font-size:12px; gap:6px; color:#fda4af; border-color:rgba(244,63,94,0.35); background:rgba(244,63,94,0.08); flex-shrink:0;';
             delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Delete</span>';
-            delBtn.onclick = () => deleteMyDocument(doc.source || doc.file_name, doc.file_name, doc.user_id || '', delBtn);
+            delBtn.onclick = () => deleteMyDocument(
+                doc.source || doc.file_name,
+                doc.file_name,
+                doc.user_id || '',
+                delBtn,
+                scopeSelect ? scopeSelect.value : 'all'
+            );
 
+            actions.appendChild(delBtn);
             row.appendChild(left);
-            row.appendChild(delBtn);
+            row.appendChild(actions);
             listEl.appendChild(row);
         });
     }
@@ -293,13 +323,18 @@
         }
     }
 
-    async function deleteMyDocument(source, fileName, ownerId, btn) {
-        if (!confirm(`Delete "${fileName || 'this document'}" from RAG & Cloudinary? (Learned AI knowledge will NOT be deleted.)`)) return;
+    async function deleteMyDocument(source, fileName, ownerId, btn, deleteFrom = 'all') {
+        const confirmMap = {
+            all: `Delete "${fileName || 'this document'}" from RAG & Cloudinary? (Learned AI knowledge will NOT be deleted.)`,
+            rag: `Delete "${fileName || 'this document'}" ONLY from Memory & MongoDB RAG? (Cloudinary backup & learned AI knowledge will be kept.)`,
+            cloudinary: `Delete "${fileName || 'this document'}" ONLY from Cloudinary? (Memory, MongoDB RAG & learned AI knowledge will be kept.)`
+        };
+        if (!confirm(confirmMap[deleteFrom] || confirmMap.all)) return;
         if (btn) btn.disabled = true;
         try {
             const token = localStorage.getItem('ajax_session_token') || localStorage.getItem('ajax_token');
             const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
-            let url = `/api/documents?source=${encodeURIComponent(source)}`;
+            let url = `/api/documents?source=${encodeURIComponent(source)}&delete_from=${encodeURIComponent(deleteFrom)}`;
             if (docsIsAdmin && ownerId) {
                 url += `&owner_id=${encodeURIComponent(ownerId)}`;
             }
@@ -312,7 +347,7 @@
             if (!res.ok || !data.success) {
                 throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
             }
-            if (window.showToast) window.showToast(`Deleted "${fileName}" (${data.removed_chunks || 0} chunks, ${data.cloud_deleted || 0} cloud file).`, 'success');
+            if (window.showToast) window.showToast(data.message || `Deleted "${fileName}" (${data.removed_chunks || 0} chunks, ${data.cloud_deleted || 0} cloud file).`, 'success');
             await loadMyDocuments();
         } catch (err) {
             if (window.showToast) window.showToast(err.message, 'error');
