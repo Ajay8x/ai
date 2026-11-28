@@ -348,10 +348,17 @@ class RequestRouter:
             }
 
         # Step 3: LLM Brain Reasoning + Tool Calling
+        from ai.llm.factory import generate_offline_code
+        if generate_offline_code(query) is not None:
+            rag_sources = []
+        else:
+            rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
         messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
-        rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
+        from ai.llm.factory import generate_offline_code as _gen_offline
+        if _gen_offline(query) is not None:
+            rag_sources = []
         
         # If user is asking a conversational / factual / wiki question, generate written text directly without tool overhead
         q_lower = query.lower().strip()
@@ -577,7 +584,9 @@ class RequestRouter:
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
         messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
-        rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
+        from ai.llm.factory import generate_offline_code as _gen_offline
+        if _gen_offline(query) is not None:
+            rag_sources = []
 
         full_text = ""
         emitted_text = ""

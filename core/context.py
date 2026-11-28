@@ -52,8 +52,19 @@ class ContextManager:
                 )
                 if rag_results:
                     rag_owner_access = any(bool(r.get("is_owner")) for r in rag_results)
+                    is_explicit_doc = bool(active_document) or any(
+                        t in current_query.lower()
+                        for t in (".pdf", ".docx", ".txt", "pdf", "resume", "document", "file", "upload", "email", "phone", "number", "contact")
+                    )
                     seen_citations = set()
                     for r in rag_results:
+                        score = float(r.get("score") or 0.0)
+                        is_owner_doc = bool(r.get("is_owner"))
+                        # Only surface genuine document citations (skip low-relevance system noise on general questions)
+                        if not is_explicit_doc and not (is_owner_doc and score >= 0.65) and score < 0.85:
+                            continue
+                        if not is_owner_doc and score < 0.65 and not active_document:
+                            continue
                         cit = r.get("citation") or r.get("file_name") or "Uploaded document"
                         if cit not in seen_citations:
                             seen_citations.add(cit)
