@@ -22,7 +22,7 @@
             }
 
             const controller = new AbortController();
-            const timeout = setTimeout(() => controller.abort(), options.timeoutMs || 45000);
+            const timeout = setTimeout(() => controller.abort(new Error('Request timed out. Please try again.')), options.timeoutMs || 45000);
             try {
                 const res = await window.fetch(url, {
                     ...options,

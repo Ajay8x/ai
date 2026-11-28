@@ -241,7 +241,8 @@ class RequestRouter:
         confirmed_by_user: bool = False,
         web_search: bool = False,
         language: str = "en",
-        user_id: Optional[str] = None
+        user_id: Optional[str] = None,
+        active_document: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Main query orchestration pipeline:
@@ -349,7 +350,8 @@ class RequestRouter:
         # Step 3: LLM Brain Reasoning + Tool Calling
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
-        messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx)
+        messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
+        rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
         
         # If user is asking a conversational / factual / wiki question, generate written text directly without tool overhead
         q_lower = query.lower().strip()
@@ -454,7 +456,8 @@ class RequestRouter:
             "intent": intent,
             "confidence": confidence,
             "tool_called": None,
-            "tool_result": None
+            "tool_result": None,
+            "sources": rag_sources,
         }
 
     def process_query_stream(
@@ -465,7 +468,8 @@ class RequestRouter:
         confirmed_by_user: bool = False,
         web_search: bool = False,
         language: str = "en",
-        user_id: Optional[str] = None
+        user_id: Optional[str] = None,
+        active_document: Optional[str] = None,
     ):
         """
         Streaming query pipeline:
@@ -572,7 +576,8 @@ class RequestRouter:
         # Streaming LLM Response
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
-        messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx)
+        messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
+        rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
 
         full_text = ""
         emitted_text = ""
@@ -599,7 +604,7 @@ class RequestRouter:
 
         add_message(conversation_id, "assistant", full_text, user_id=user_id)
         record_qa_interaction(query, full_text, intent, modality=modality, user_id=user_id)
-        yield f"data: {json.dumps({'type': 'done', 'response': full_text, 'intent': intent})}\n\n"
+        yield f"data: {json.dumps({'type': 'done', 'response': full_text, 'intent': intent, 'sources': rag_sources})}\n\n"
 
 router = RequestRouter()
 

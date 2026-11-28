@@ -35,7 +35,8 @@ async def process_chat_message(req: ChatRequest, current_user: Dict[str, Any] = 
         modality=req.modality or "api",
         web_search=bool(req.web_search),
         language=req.language or "en",
-        user_id=user_id
+        user_id=user_id,
+        active_document=req.active_document,
     )
     return JSONResponse(content=result, status_code=200)
 
@@ -56,7 +57,8 @@ async def process_chat_message_stream(req: ChatRequest, current_user: Dict[str, 
             modality=req.modality or "web_stream",
             web_search=bool(req.web_search),
             language=req.language or "en",
-            user_id=user_id
+            user_id=user_id,
+            active_document=req.active_document,
         ),
         media_type="text/event-stream",
         headers={

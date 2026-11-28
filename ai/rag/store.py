@@ -49,6 +49,7 @@ class EmbeddingProvider:
         self.model_name = str(getattr(config, "rag_embedding_model", "paraphrase-multilingual-MiniLM-L12-v2"))
         self._model = None
         self._model_checked = False
+        self._cache: Dict[str, List[float]] = {}
 
     def _load_model(self):
         if self._model_checked:
@@ -67,13 +68,54 @@ class EmbeddingProvider:
                 ajax_logger.warning(f"RAG embedding model unavailable; using local fallback: {e}")
         return self._model
 
-    def embed(self, text: str) -> List[float]:
+    def _embed_gemini(self, normalized: str) -> Optional[List[float]]:
+        api_key = (getattr(config.llm, "gemini_api_key", "") or os.getenv("GEMINI_API_KEY", "")).strip()
+        if not api_key or self.provider not in {"auto", "gemini"}:
+            return None
+        try:
+            import requests
+            resp = requests.post(
+                "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent",
+                headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+                json={
+                    "model": "models/gemini-embedding-001",
+                    "content": {"parts": [{"text": normalized[:4000]}]},
+                    "outputDimensionality": self.DIMENSION,
+                },
+                timeout=8,
+            )
+            if resp.status_code != 200:
+                return None
+            values = resp.json().get("embedding", {}).get("values")
+            if not values or len(values) != self.DIMENSION:
+                return None
+            norm = math.sqrt(sum(v * v for v in values)) or 1.0
+            return [float(v) / norm for v in values]
+        except Exception:
+            return None
+
+    def embed(self, text: str, use_remote: bool = True) -> List[float]:
         normalized = " ".join(str(text or "").lower().split())
+        if not normalized:
+            return [0.0] * self.DIMENSION
+        if normalized in self._cache:
+            return self._cache[normalized]
+
+        if use_remote:
+            gemini_vec = self._embed_gemini(normalized)
+            if gemini_vec is not None:
+                if len(self._cache) >= 500:
+                    self._cache.clear()
+                self._cache[normalized] = gemini_vec
+                return gemini_vec
+
         model = self._load_model()
         if model is not None:
             try:
                 vector = model.encode(normalized, normalize_embeddings=True).tolist()
-                return [float(value) for value in vector]
+                vec = [float(value) for value in vector]
+                self._cache[normalized] = vec
+                return vec
             except Exception as e:
                 ajax_logger.warning(f"RAG embedding inference fallback: {e}")
 
@@ -86,7 +128,11 @@ class EmbeddingProvider:
             bucket = int.from_bytes(digest, "big") % self.DIMENSION
             vector[bucket] += 1.0
         norm = math.sqrt(sum(value * value for value in vector)) or 1.0
-        return [value / norm for value in vector]
+        vec = [value / norm for value in vector]
+        if len(self._cache) >= 500:
+            self._cache.clear()
+        self._cache[normalized] = vec
+        return vec
 
     @staticmethod
     def cosine(left: List[float], right: List[float]) -> float:
@@ -144,8 +190,9 @@ class RAGStore:
                         "chunk": chunk,
                         "chunk_index": doc.get("chunk_index", 0),
                         "total_chunks": doc.get("total_chunks", 1),
+                        "uploaded_at": doc.get("uploaded_at", 0.0),
                         "tokens": set(tokenize(chunk)),
-                        "embedding": doc.get("embedding") or self.embedding_provider.embed(chunk),
+                        "embedding": doc.get("embedding") or self.embedding_provider.embed(chunk, use_remote=False),
                         "user_id": doc.get("user_id", SYSTEM_SCOPE)
                     })
                 if mongo_docs:
@@ -178,11 +225,11 @@ class RAGStore:
         for root, dirs, files in os.walk(dir_path):
             for file in files:
                 file_path = os.path.join(root, file)
-                if self.index_file(file_path, user_id=user_id):
+                if self.index_file(file_path, user_id=user_id, use_remote=False):
                     count += 1
         return count
 
-    def index_file(self, file_path: str, user_id: str = SYSTEM_SCOPE, display_name: Optional[str] = None) -> bool:
+    def index_file(self, file_path: str, user_id: str = SYSTEM_SCOPE, display_name: Optional[str] = None, use_remote: bool = True) -> bool:
         self._ensure_initialized()
         source = os.path.abspath(os.path.normpath(file_path))
         content = doc_loader.load_file(source)
@@ -214,7 +261,7 @@ class RAGStore:
                 "total_chunks": total_chunks,
                 "uploaded_at": uploaded_at,
                 "tokens": set(tokenize(chunk)),
-                "embedding": self.embedding_provider.embed(chunk)
+                "embedding": self.embedding_provider.embed(chunk, use_remote=use_remote)
             }
             self.documents.append(document)
             mongo_records.append({k: v for k, v in document.items() if k != "tokens"})
@@ -228,6 +275,68 @@ class RAGStore:
                 ajax_logger.warning(f"Failed saving RAG chunks to MongoDB: {e}")
 
         return True
+
+    def index_text(self, content: str, source_key: str, display_name: str, user_id: str = SYSTEM_SCOPE) -> bool:
+        """Index pre-extracted text (e.g. from Gemini Vision OCR) under a user's RAG scope."""
+        self._ensure_initialized()
+        if not content or not str(content).strip():
+            return False
+        source = os.path.abspath(os.path.normpath(source_key))
+        self._remove_source_from_memory(source, user_id=user_id)
+        self._remove_source_from_mongo(source, user_id=user_id)
+
+        chunks = doc_loader.chunk_text(str(content))
+        clean_name = os.path.basename(display_name)
+        title = os.path.splitext(clean_name)[0].replace("wiki_", "").replace("_", " ").title()
+        uploaded_at = time.time()
+        total_chunks = len(chunks)
+        mongo_records = []
+        for chunk_index, chunk in enumerate(chunks):
+            chunk_id = hashlib.sha256(f"{source}:{chunk_index}:{chunk}".encode("utf-8")).hexdigest()[:20]
+            document = {
+                "id": chunk_id,
+                "user_id": user_id,
+                "source": source,
+                "file_name": clean_name,
+                "title": title,
+                "chunk": chunk,
+                "chunk_index": chunk_index,
+                "total_chunks": total_chunks,
+                "uploaded_at": uploaded_at,
+                "tokens": set(tokenize(chunk)),
+                "embedding": self.embedding_provider.embed(chunk),
+            }
+            self.documents.append(document)
+            mongo_records.append({k: v for k, v in document.items() if k != "tokens"})
+
+        if is_mongo_active() and mongo_records:
+            try:
+                db = get_mongo_db()
+                db.rag_documents.insert_many(mongo_records)
+            except Exception as e:
+                ajax_logger.warning(f"Failed saving RAG chunks to MongoDB: {e}")
+        return True
+
+    def list_user_documents(self, user_id: str) -> List[Dict[str, Any]]:
+        """List ONLY documents uploaded by the given user (strict per-user isolation)."""
+        self._ensure_initialized()
+        if not user_id or user_id == SYSTEM_SCOPE:
+            return []
+        grouped: Dict[str, Dict[str, Any]] = {}
+        for doc in self.documents:
+            if doc.get("user_id") != user_id:
+                continue
+            src = doc.get("source") or doc.get("file_name") or ""
+            key = self._source_key(src)
+            if key not in grouped:
+                grouped[key] = {
+                    "source": src,
+                    "file_name": doc.get("file_name") or os.path.basename(src),
+                    "chunks": 0,
+                    "uploaded_at": float(doc.get("uploaded_at") or 0.0),
+                }
+            grouped[key]["chunks"] += 1
+        return sorted(grouped.values(), key=lambda x: x["uploaded_at"], reverse=True)
 
     def remove_source(self, source: str, user_id: str = SYSTEM_SCOPE) -> int:
         """Remove all indexed chunks belonging to one document source."""
@@ -247,7 +356,7 @@ class RAGStore:
             "source_names": sorted({doc.get("file_name", "") for doc in self.documents if doc.get("file_name")})
         }
 
-    def query(self, search_text: str, top_k: int = 3, user_id: str = SYSTEM_SCOPE) -> List[Dict[str, Any]]:
+    def query(self, search_text: str, top_k: int = 3, user_id: str = SYSTEM_SCOPE, active_source: Optional[str] = None) -> List[Dict[str, Any]]:
         self._ensure_initialized()
         # Exclude common query stop words for cleaner matching
         stopwords = {"tell", "me", "about", "what", "is", "who", "was", "explain", "the", "a", "an", "of", "in", "and", "kya", "hai", "batao", "ke", "bare", "mein", "aur", "ko"}
@@ -262,6 +371,15 @@ class RAGStore:
             document for document in self.documents
             if document.get("user_id", SYSTEM_SCOPE) in {SYSTEM_SCOPE, user_id}
         ]
+        # If user explicitly selected an active document in Chat, filter to that user-owned document
+        if active_source and active_source != "__all__" and user_id != SYSTEM_SCOPE:
+            selected_docs = [
+                d for d in visible_documents
+                if d.get("user_id") == user_id
+                and (self._source_key(d.get("source")) == self._source_key(active_source) or d.get("file_name") == active_source)
+            ]
+            if selected_docs:
+                visible_documents = selected_docs
         total_docs = len(visible_documents)
         doc_freq: Dict[str, int] = {}
         for t in set(query_tokens):

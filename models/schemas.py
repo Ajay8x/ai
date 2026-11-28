@@ -11,6 +11,7 @@ class ChatRequest(BaseModel):
     modality: Optional[str] = Field("api", max_length=32, description="Interaction modality: api, text, voice")
     web_search: Optional[bool] = Field(False, description="Whether to force live web search")
     language: Optional[str] = Field("en", pattern="^(en|hi)$", description="Preferred response language: 'en' or 'hi'")
+    active_document: Optional[str] = Field(None, max_length=512, description="Optional user-selected RAG document source/name")
 
 class ChatResponse(BaseModel):
     response: str

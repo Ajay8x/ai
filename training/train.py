@@ -153,9 +153,10 @@ def train_from_sources():
     except Exception as e:
         training_logger.warning(f"PyTorch retrain notice: {e}")
 
-    # Reload classifier in memory
+    # Reload classifier in memory & sync ONNX runtime graph
     intent_classifier.load_dataset()
     intent_classifier.init_pytorch_neural_net()
+    sync_onnx_model()
     total_patterns_after = sum(len(item["patterns"]) for item in intents_map.values())
 
     print("\n==================================================================")
@@ -169,6 +170,48 @@ def train_from_sources():
     # Run instant evaluation
     from training.evaluate import run_evaluation
     run_evaluation()
+
+
+def sync_onnx_model():
+    """Export the trained PyTorch neural intent model to ONNX so dimensions stay in sync."""
+    try:
+        import torch
+        from ai.neural.intent_classifier import NeuralIntentNet
+        pt_path = os.path.join(BASE_DIR, "models", "ajax_neural_intent.pt")
+        vocab_meta_path = os.path.join(BASE_DIR, "models", "vocab_metadata.json")
+        if not os.path.exists(pt_path) or not os.path.exists(vocab_meta_path):
+            return False
+        with open(vocab_meta_path, "r", encoding="utf-8") as f:
+            meta = json.load(f)
+        vocab_size = int(meta.get("vocab_size", 0) or 0)
+        num_classes = int(meta.get("num_classes", 0) or 0)
+        if vocab_size <= 0 or num_classes <= 0:
+            return False
+        state = torch.load(pt_path, map_location="cpu", weights_only=True)
+        hidden_dim = int(state["fc1.weight"].shape[0])
+        model_cpu = NeuralIntentNet(vocab_size, hidden_dim, num_classes)
+        model_cpu.load_state_dict(state)
+        model_cpu.eval()
+        onnx_path = os.path.join(BASE_DIR, "models", "ajax_neural_intent.onnx")
+        dummy = torch.zeros(1, vocab_size, dtype=torch.float32)
+        export_kwargs = dict(
+            export_params=True,
+            opset_version=17,
+            do_constant_folding=True,
+            input_names=["input"],
+            output_names=["output"],
+            dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
+        )
+        try:
+            torch.onnx.export(model_cpu, dummy, onnx_path, dynamo=False, **export_kwargs)
+        except TypeError:
+            torch.onnx.export(model_cpu, dummy, onnx_path, **export_kwargs)
+        intent_classifier.reload_neural_backend()
+        print(f"  [OK] Synced ONNX model ({vocab_size} vocab, {num_classes} classes) -> {onnx_path}")
+        return True
+    except Exception as e:
+        print(f"  [WARN] ONNX sync skipped: {e}")
+        return False
 
 def interactive_training_mode():
     """Interactive loop to add custom commands in real-time."""

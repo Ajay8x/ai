@@ -279,6 +279,48 @@
     border-color: var(--accent-cyan);
     transform: translateY(-1px);
 }
+.chat-active-doc-wrap {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border-subtle);
+    border-radius: 999px;
+    padding: 3px 10px;
+}
+.chat-active-doc-select {
+    background: transparent;
+    border: none;
+    color: var(--accent-cyan);
+    font-size: 12px;
+    font-weight: 600;
+    outline: none;
+    max-width: 190px;
+    cursor: pointer;
+}
+.chat-active-doc-select option {
+    background: #0f172a;
+    color: #e2e8f0;
+}
+.chat-rag-sources {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-top: 8px;
+}
+.rag-source-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(16, 185, 129, 0.1);
+    border: 1px solid rgba(16, 185, 129, 0.28);
+    color: #34d399;
+}
 .chat-msg-action-btn {
     background: transparent;
     border: none;
@@ -515,11 +557,18 @@
         <!-- Chat Input Bar -->
         <div class="chat-input-deck">
             <div style="display:flex; justify-content:space-between; align-items:center;">
-                <div style="display:flex; gap:12px; align-items:center;">
+                <div style="display:flex; gap:12px; align-items:center; flex-wrap:wrap;">
                     <label style="display:flex; align-items:center; gap:6px; font-size:12px; color:var(--text-muted); cursor:pointer;">
                         <input type="checkbox" id="webSearchToggle" style="accent-color:var(--accent-cyan);">
                         <span><i class="fa-solid fa-globe" style="margin-right:3px;"></i> Live Web Search</span>
                     </label>
+                    <div class="chat-active-doc-wrap" title="Select which of your uploaded documents to query">
+                        <i class="fa-solid fa-file-pdf" style="color:var(--accent-cyan);"></i>
+                        <select id="activeDocumentSelect" class="chat-active-doc-select" aria-label="Active RAG document">
+                            <option value="">Auto (Latest Doc)</option>
+                            <option value="__all__">All My Docs</option>
+                        </select>
+                    </div>
                 </div>
                 <div style="font-size:12px; color:var(--text-dim);" id="streamIndicator">Ready</div>
             </div>
@@ -530,7 +579,7 @@
             </div>
 
             <div style="display:flex; gap:10px; align-items:center;">
-                <input type="file" id="chatFileInput" accept=".txt,.md,.py,.json,.csv,.yaml,.yml,.html,.js,.ts,.css,.pdf,.docx" hidden onchange="handleChatFileSelected(this)">
+                <input type="file" id="chatFileInput" accept=".txt,.md,.py,.json,.csv,.yaml,.yml,.html,.js,.ts,.css,.pdf,.docx,.png,.jpg,.jpeg,.webp" hidden onchange="handleChatFileSelected(this)">
                 <button type="button" class="chat-file-upload-btn" id="chatFileUploadBtn" onclick="document.getElementById('chatFileInput').click()" title="Upload a document for RAG questions" aria-label="Upload a document for RAG questions">
                     <i class="fa-solid fa-paperclip"></i>
                 </button>
@@ -555,7 +604,7 @@
     let fullChatAbortController = null;
     const CODE_RUNNER_URL = {{ code_runner_url | tojson }};
     const CHAT_UPLOAD_MAX_MB = 15;
-    const CHAT_UPLOAD_EXTENSIONS = ['.txt', '.md', '.py', '.json', '.csv', '.yaml', '.yml', '.html', '.js', '.ts', '.css', '.pdf', '.docx'];
+    const CHAT_UPLOAD_EXTENSIONS = ['.txt', '.md', '.py', '.json', '.csv', '.yaml', '.yml', '.html', '.js', '.ts', '.css', '.pdf', '.docx', '.png', '.jpg', '.jpeg', '.webp'];
     let chatUploadedDocuments = [];
 
     function setChatUploadStatus(message, state = 'loading') {
@@ -618,6 +667,7 @@
             chatUploadedDocuments.push({ name: file.name, chunks: data.chunks || 0 });
             setChatUploadStatus(`${file.name} is ready for questions • ${data.chunks || 0} RAG chunks indexed`, 'success');
             appendFullMsg('assistant', `📄 **Document indexed successfully.** You can now ask questions about the uploaded file.`);
+            loadUserDocuments(file.name);
         } catch (error) {
             setChatUploadStatus(error.message || 'Document upload failed. Please try again.', 'error');
         } finally {
@@ -1074,6 +1124,7 @@
 
         const aiMsgDiv = appendFullMsg('assistant', '');
         let fullResponse = '';
+        let streamSources = [];
 
         fullChatAbortController = new AbortController();
 
@@ -1093,6 +1144,7 @@
                     conversation_id: window.ajaxState.getConversationId(),
                     language: window.ajaxState.getLanguage(),
                     web_search: document.getElementById('webSearchToggle').checked,
+                    active_document: document.getElementById('activeDocumentSelect')?.value || null,
                     modality: 'web_stream'
                 })
             });
@@ -1119,6 +1171,9 @@
                         if (dataStr === '[DONE]') break;
                         try {
                             const parsed = JSON.parse(dataStr);
+                            if (Array.isArray(parsed.sources) && parsed.sources.length) {
+                                streamSources = parsed.sources;
+                            }
                             if (parsed.token) {
                                 fullResponse += parsed.token;
                                 aiMsgDiv.dataset.feedbackText = fullResponse;
@@ -1147,6 +1202,9 @@
             loadSessions();
             attachCodeCopyButtons(aiMsgDiv);
             attachCodeRunButtons(aiMsgDiv);
+            if (streamSources && streamSources.length) {
+                renderRagSources(aiMsgDiv, streamSources);
+            }
             if (fullResponse && fullResponse.trim()) {
                 renderFollowUpChips(aiMsgDiv, fullResponse);
             }
@@ -1197,6 +1255,9 @@
                     </button>
                     <button class="chat-msg-action-btn like-action" onclick="likeAssistantAnswer(this)" title="Like and save this answer">
                         <i class="fa-regular fa-thumbs-up"></i> Like
+                    </button>
+                    <button class="chat-msg-action-btn" onclick="regenerateAssistantAnswer(this)" title="Regenerate response">
+                        <i class="fa-solid fa-rotate-right"></i> Regenerate
                     </button>
                 </div>
             `;
@@ -1307,6 +1368,72 @@
         scrollToBottom();
     }
 
+    function renderRagSources(contentEl, sources) {
+        if (!contentEl || !Array.isArray(sources) || !sources.length) return;
+        const bubble = contentEl.closest('.chat-msg-bubble');
+        if (!bubble) return;
+        const existing = bubble.querySelector('.chat-rag-sources');
+        if (existing) existing.remove();
+
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-rag-sources';
+        sources.slice(0, 4).forEach(src => {
+            const badge = document.createElement('span');
+            badge.className = 'rag-source-badge';
+            badge.title = src.citation || src.file_name || 'Document source';
+            const icon = document.createElement('i');
+            icon.className = 'fa-solid fa-file-lines';
+            const txt = document.createElement('span');
+            txt.textContent = src.citation || src.file_name || 'Document';
+            badge.appendChild(icon);
+            badge.appendChild(txt);
+            wrap.appendChild(badge);
+        });
+        const actions = bubble.querySelector('.chat-msg-actions');
+        if (actions) bubble.insertBefore(wrap, actions);
+        else bubble.appendChild(wrap);
+    }
+
+    function regenerateAssistantAnswer(btn) {
+        const row = btn ? btn.closest('.chat-msg-row') : null;
+        if (!row) return;
+        let prev = row.previousElementSibling;
+        while (prev && !prev.classList.contains('user')) {
+            prev = prev.previousElementSibling;
+        }
+        const queryEl = prev ? prev.querySelector('.message-content') : null;
+        const queryText = queryEl ? queryEl.innerText.trim() : '';
+        if (!queryText) {
+            if (window.showToast) window.showToast('No previous prompt found to regenerate.', 'warning');
+            return;
+        }
+        quickAskPrompt(queryText);
+    }
+
+    async function loadUserDocuments(preferFileName = '') {
+        const select = document.getElementById('activeDocumentSelect');
+        if (!select) return;
+        try {
+            const localToken = localStorage.getItem('ajax_session_token');
+            const headers = localToken ? { 'Authorization': 'Bearer ' + localToken } : {};
+            const res = await fetch('/api/documents', { headers });
+            if (!res.ok) return;
+            const data = await res.json();
+            const docs = Array.isArray(data.documents) ? data.documents : [];
+            const prevVal = preferFileName || select.value;
+            select.innerHTML = '<option value="">Auto (Latest Doc)</option><option value="__all__">All My Docs</option>';
+            docs.forEach(doc => {
+                const opt = document.createElement('option');
+                opt.value = doc.file_name;
+                opt.textContent = `${doc.file_name} (${doc.chunks})`;
+                select.appendChild(opt);
+            });
+            if (prevVal && Array.from(select.options).some(o => o.value === prevVal)) {
+                select.value = prevVal;
+            }
+        } catch (_) {}
+    }
+
     // Draggable Chat History Drawer Resizer
     function initDrawerResizer() {
         const drawer = document.getElementById('chatSessionsDrawer');
@@ -1363,6 +1490,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         initDrawerResizer();
         loadSessions();
+        loadUserDocuments();
         updateSessionBadge();
         const welcomeEl = document.getElementById('welcomeTime');
         if (welcomeEl) welcomeEl.textContent = formatCurrentTime();

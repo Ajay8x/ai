@@ -33,8 +33,48 @@ except OSError:
 UPLOAD_ROOT = Path(UPLOAD_DIR).resolve()
 ALLOWED_UPLOAD_EXTENSIONS = {
     ".txt", ".md", ".py", ".json", ".csv", ".yaml", ".yml",
-    ".html", ".js", ".ts", ".css", ".pdf", ".docx"
+    ".html", ".js", ".ts", ".css", ".pdf", ".docx",
+    ".png", ".jpg", ".jpeg", ".webp"
 }
+
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _extract_text_via_gemini_vision(file_bytes: bytes, mime_type: str, filename: str) -> str:
+    """Use Gemini multimodal API to extract text/tables from images or scanned PDFs."""
+    api_key = (getattr(config.llm, "gemini_api_key", "") or os.getenv("GEMINI_API_KEY", "")).strip()
+    if not api_key:
+        return ""
+    try:
+        import requests
+        model = getattr(config.llm, "gemini_model", "gemini-3.5-flash-lite") or "gemini-3.5-flash-lite"
+        b64_data = base64.b64encode(file_bytes).decode("ascii")
+        resp = requests.post(
+            f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+            headers={"Content-Type": "application/json", "x-goog-api-key": api_key},
+            json={
+                "contents": [{
+                    "role": "user",
+                    "parts": [
+                        {"text": f"Extract ALL text, numbers, contact details, tables, and structured information accurately from this uploaded file ({filename}). Preserve exact numbers, emails, names, and headings."},
+                        {"inlineData": {"mimeType": mime_type, "data": b64_data}},
+                    ],
+                }],
+                "generationConfig": {"temperature": 0.1, "maxOutputTokens": 4096},
+            },
+            timeout=35,
+        )
+        if resp.status_code != 200:
+            ajax_logger.warning(f"Gemini Vision OCR status {resp.status_code}: {resp.text[:200]}")
+            return ""
+        candidates = resp.json().get("candidates") or []
+        if not candidates:
+            return ""
+        parts = candidates[0].get("content", {}).get("parts", [])
+        return "".join(p.get("text", "") for p in parts if isinstance(p, dict)).strip()
+    except Exception as e:
+        ajax_logger.warning(f"Gemini Vision OCR fallback notice: {e}")
+        return ""
 
 
 def _build_safe_upload_path(filename: str) -> Tuple[Path, str]:
@@ -130,8 +170,23 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
             except Exception as ce:
                 ajax_logger.warning(f"Cloudinary upload skipped or failed: {ce}")
         
-        # Index document into the user-owned RAG scope.
-        rag_store.index_file(file_path, user_id=current_user["id"], display_name=original_filename)
+        # Index document into the user-owned RAG scope (with Gemini Vision OCR for images / scanned PDFs).
+        if extension in IMAGE_EXTENSIONS:
+            mime_map = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
+            ocr_text = _extract_text_via_gemini_vision(file_bytes, mime_map.get(extension, "image/png"), original_filename)
+            if ocr_text:
+                rag_store.index_text(ocr_text, source_key=file_path, display_name=original_filename, user_id=current_user["id"])
+        else:
+            rag_store.index_file(file_path, user_id=current_user["id"], display_name=original_filename)
+            chunks_count = sum(
+                1 for d in rag_store.documents
+                if d.get("source") == file_path and d.get("user_id") == current_user["id"]
+            )
+            if chunks_count == 0 and extension == ".pdf":
+                ocr_text = _extract_text_via_gemini_vision(file_bytes, "application/pdf", original_filename)
+                if ocr_text:
+                    rag_store.index_text(ocr_text, source_key=file_path, display_name=original_filename, user_id=current_user["id"])
+
         chunks_count = sum(
             1 for d in rag_store.documents
             if d.get("source") == file_path and d.get("user_id") == current_user["id"]
@@ -158,3 +213,9 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
                 file_path_obj.unlink()
         except OSError as cleanup_error:
             ajax_logger.warning(f"Upload cleanup notice: {cleanup_error}")
+
+
+@upload_router.get("/documents")
+async def list_my_documents(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Return ONLY the authenticated user's uploaded RAG documents."""
+    return {"documents": rag_store.list_user_documents(current_user["id"])}
