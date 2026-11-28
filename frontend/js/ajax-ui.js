@@ -550,6 +550,14 @@
     let activeDictationTarget = null;
     let activeDictationBtn = null;
     let manualStopRequested = false;
+    let autoSendCountdownTimer = null;
+
+    function clearAutoSendCountdown() {
+        if (autoSendCountdownTimer) {
+            clearInterval(autoSendCountdownTimer);
+            autoSendCountdownTimer = null;
+        }
+    }
 
     window.isVoiceDictating = function() {
         return isDictating;
@@ -618,6 +626,48 @@
             }
 
             let sessionFinalText = existingValue ? existingValue + ' ' : '';
+            const delaySec = Number(options && options.autoSendDelaySec ? options.autoSendDelaySec : 0);
+            let countdownTriggeredSend = false;
+
+            const scheduleAutoSendCountdown = () => {
+                if (delaySec <= 0 || manualStopRequested) return;
+                const currentText = (inputEl.value || '').trim();
+                if (!currentText) return;
+
+                clearAutoSendCountdown();
+                let remaining = delaySec;
+                if (typeof options.onCountdown === 'function') {
+                    options.onCountdown(remaining, currentText);
+                }
+
+                autoSendCountdownTimer = setInterval(() => {
+                    if (manualStopRequested) {
+                        clearAutoSendCountdown();
+                        return;
+                    }
+                    remaining -= 1;
+                    const latestText = (inputEl.value || '').trim();
+                    if (!latestText) {
+                        clearAutoSendCountdown();
+                        return;
+                    }
+                    if (remaining > 0) {
+                        if (typeof options.onCountdown === 'function') {
+                            options.onCountdown(remaining, latestText);
+                        }
+                    } else {
+                        clearAutoSendCountdown();
+                        countdownTriggeredSend = true;
+                        if (typeof options.onCountdown === 'function') {
+                            options.onCountdown(0, latestText);
+                        }
+                        window.stopVoiceDictation();
+                        if (onFinishCallback && typeof onFinishCallback === 'function') {
+                            onFinishCallback(latestText);
+                        }
+                    }
+                }, 1000);
+            };
 
             globalRecognition.onresult = (event) => {
                 let interimTranscript = '';
@@ -631,6 +681,7 @@
                 }
                 inputEl.value = (sessionFinalText + interimTranscript).trim();
                 inputEl.dispatchEvent(new Event('input', { bubbles: true }));
+                scheduleAutoSendCountdown();
             };
 
             let lastSttError = null;
@@ -640,26 +691,46 @@
                 console.warn('[STT] Speech recognition error:', e.error);
                 if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
                     manualStopRequested = true;
+                    clearAutoSendCountdown();
                     window.showToast('Microphone access denied. Please allow microphone permission.', 'error');
                 } else if (e.error === 'no-speech') {
                     if (!(options && options.keepListening)) {
                         manualStopRequested = true;
+                        clearAutoSendCountdown();
                         if (window.showToast) {
                             window.showToast(currentLang === 'hi' ? 'कोई आवाज़ नहीं सुनी — माइक बंद किया।' : 'No speech detected — mic stopped.', 'info');
                         }
+                        window.stopVoiceDictation();
                     }
+                    return;
                 } else if (e.error === 'aborted') {
                     manualStopRequested = true;
+                    clearAutoSendCountdown();
                 } else {
                     manualStopRequested = true;
+                    clearAutoSendCountdown();
                     window.showToast(`Voice typing: ${e.error}`, 'warning');
                 }
                 window.stopVoiceDictation();
             };
 
             globalRecognition.onend = () => {
+                if (countdownTriggeredSend) {
+                    window.stopVoiceDictation();
+                    return;
+                }
                 const shouldAutoContinue = !manualStopRequested;
                 const finalText = (inputEl.value || '').trim();
+                // If 5s countdown is actively running, keep mic alive so mid-countdown speech appends to the same text
+                if (shouldAutoContinue && finalText && autoSendCountdownTimer && globalRecognition) {
+                    sessionFinalText = finalText + ' ';
+                    setTimeout(() => {
+                        if (!manualStopRequested && !countdownTriggeredSend && autoSendCountdownTimer && globalRecognition) {
+                            try { globalRecognition.start(); } catch (_) {}
+                        }
+                    }, 80);
+                    return;
+                }
                 window.stopVoiceDictation();
                 if (shouldAutoContinue && finalText && onFinishCallback && typeof onFinishCallback === 'function') {
                     onFinishCallback(finalText);
@@ -680,7 +751,10 @@
         }
     };
 
-    window.stopVoiceDictation = function() {
+    window.stopVoiceDictation = function(preserveCountdown = false) {
+        if (!preserveCountdown) {
+            clearAutoSendCountdown();
+        }
         if (isDictating && window.playAudioTone) {
             window.playAudioTone('off');
         }

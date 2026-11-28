@@ -116,9 +116,15 @@
                 }
             },
             {
-                continuous: false,
+                continuous: true,
+                autoSendDelaySec: 5,
                 keepListening: true,
                 silentToast,
+                onCountdown: (secLeft) => {
+                    if (secLeft > 0) {
+                        miniChatInput.setAttribute('placeholder', `Auto-send in ${secLeft}s... (bolte rahein ya rukein)`);
+                    }
+                },
                 onSilence: () => {
                     if (window._miniVoiceConversationMode && !isStreaming) {
                         setTimeout(() => {

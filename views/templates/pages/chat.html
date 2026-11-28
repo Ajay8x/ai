@@ -582,11 +582,17 @@
                 <div style="display:flex; align-items:center; gap:10px; min-width:0;">
                     <span id="voiceModeOrb" style="width:14px; height:14px; border-radius:50%; background:#22d3ee; box-shadow:0 0 12px #22d3ee; flex-shrink:0; display:inline-block;"></span>
                     <div style="min-width:0;">
-                        <div id="voiceModeLabel" style="font-size:13px; font-weight:600; color:var(--text-main);">Listening... Boliye</div>
-                        <div style="font-size:11px; color:var(--text-dim);">ChatGPT Voice Mode • Auto-send &amp; continuous listen active</div>
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span id="voiceModeLabel" style="font-size:13px; font-weight:600; color:var(--text-main);">Listening... Boliye</span>
+                            <span id="voiceCountdownBadge" style="display:none; font-size:11.5px; font-weight:700; padding:2px 8px; border-radius:999px; background:rgba(34,211,238,0.18); border:1px solid rgba(34,211,238,0.45); color:#67e8f9;">5s</span>
+                        </div>
+                        <div style="font-size:11px; color:var(--text-dim);">ChatGPT Voice Mode • 5s pause par auto-send &amp; continuous listen</div>
                     </div>
                 </div>
                 <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <button type="button" id="voiceSendNowBtn" onclick="sendVoiceNow()" class="btn-secondary" style="display:none; padding:5px 10px; font-size:11.5px; border-color:rgba(16,185,129,0.45); color:#6ee7b7;">
+                        <i class="fa-solid fa-paper-plane"></i> Send Now
+                    </button>
                     <button type="button" id="voiceInterruptBtn" onclick="interruptAndListen()" class="btn-secondary" style="display:none; padding:5px 10px; font-size:11.5px; border-color:rgba(56,189,248,0.4); color:#7dd3fc;">
                         <i class="fa-solid fa-microphone"></i> Interrupt &amp; Speak
                     </button>
@@ -700,21 +706,25 @@
 
     let voiceConversationMode = false;
 
-    function setVoiceModeUI(state) {
+    function setVoiceModeUI(state, countdownSec = null) {
         const bar = document.getElementById('voiceModeBar');
         const orb = document.getElementById('voiceModeOrb');
         const label = document.getElementById('voiceModeLabel');
         const interruptBtn = document.getElementById('voiceInterruptBtn');
+        const sendNowBtn = document.getElementById('voiceSendNowBtn');
+        const badge = document.getElementById('voiceCountdownBadge');
         if (!bar || !orb || !label) return;
 
         if (!voiceConversationMode || state === 'off') {
             bar.style.display = 'none';
             if (interruptBtn) interruptBtn.style.display = 'none';
+            if (sendNowBtn) sendNowBtn.style.display = 'none';
+            if (badge) badge.style.display = 'none';
             return;
         }
         bar.style.display = 'flex';
         const states = {
-            listening: { color: '#22d3ee', text: 'Listening... Boliye (Auto-Send ON)', showInterrupt: false },
+            listening: { color: '#22d3ee', text: 'Listening... Boliye', showInterrupt: false },
             thinking:  { color: '#f59e0b', text: 'Thinking... Jawab ban raha hai', showInterrupt: false },
             speaking:  { color: '#a855f7', text: 'AJAX AI bol raha hai...', showInterrupt: true }
         };
@@ -723,6 +733,25 @@
         orb.style.boxShadow = `0 0 14px ${cfg.color}`;
         label.textContent = cfg.text;
         if (interruptBtn) interruptBtn.style.display = cfg.showInterrupt ? 'inline-flex' : 'none';
+
+        if (state === 'listening' && countdownSec !== null && countdownSec > 0) {
+            if (badge) {
+                badge.textContent = `Auto-send in ${countdownSec}s`;
+                badge.style.display = 'inline-block';
+            }
+            if (sendNowBtn) sendNowBtn.style.display = 'inline-flex';
+        } else {
+            if (badge) badge.style.display = 'none';
+            if (sendNowBtn) sendNowBtn.style.display = 'none';
+        }
+    }
+
+    function sendVoiceNow() {
+        const input = document.getElementById('fullChatInput');
+        if (window.stopVoiceDictation) window.stopVoiceDictation();
+        if (input && input.value.trim()) {
+            sendFullChatMessage(true);
+        }
     }
 
     function interruptAndListen() {
@@ -755,9 +784,15 @@
                     }
                 },
                 {
-                    continuous: false,
+                    continuous: true,
+                    autoSendDelaySec: 5,
                     keepListening: true,
                     silentToast,
+                    onCountdown: (secLeft) => {
+                        if (voiceConversationMode && !isFullStreaming) {
+                            setVoiceModeUI('listening', secLeft);
+                        }
+                    },
                     onSilence: () => {
                         if (voiceConversationMode && !isFullStreaming) {
                             setTimeout(() => {
