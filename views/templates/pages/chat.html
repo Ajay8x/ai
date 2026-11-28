@@ -1367,11 +1367,12 @@
             const shouldSpeak = (window.ajaxState && window.ajaxState.isVoiceEnabled()) || voiceConversationMode;
             const resumeVoiceLoop = () => {
                 if (voiceConversationMode && !isFullStreaming) {
+                    setVoiceModeUI('listening');
                     setTimeout(() => {
                         if (voiceConversationMode && !isFullStreaming) {
                             startChatVoiceLoop(true);
                         }
-                    }, 350);
+                    }, 300);
                 }
             };
             if (shouldSpeak && fullResponse && window.speakText) {

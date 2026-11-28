@@ -451,7 +451,8 @@
                 let chunkStarted = false;
                 let idlePolls = 0;
                 const startedAt = Date.now();
-                const maxWaitMs = Math.max(8000, chunks[idx].length * 140);
+                const expectedMs = Math.max(2500, chunks[idx].length * 75);
+                const maxWaitMs = Math.max(4500, expectedMs + 2500);
 
                 const advanceNext = () => {
                     if (chunkDone) return;
@@ -479,14 +480,14 @@
                     clearTtsTimers();
                     window._activeUtterance = null;
                     if (!window._ttsManualCancel && mySessionId === window._ttsSessionId) {
-                        invokeOnEnd();
+                        advanceNext();
                     }
                 };
 
                 window.speechSynthesis.resume();
                 window.speechSynthesis.speak(utterance);
 
-                // Watchdog: recovers if Chrome drops onend or stalls paused
+                // Watchdog: recovers if Chrome drops onend or leaves speaking=true after audio finishes
                 window._ttsWatchdogTimer = setInterval(() => {
                     if (chunkDone || window._ttsManualCancel || mySessionId !== window._ttsSessionId) {
                         clearTtsTimers();
@@ -499,7 +500,7 @@
                     const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
                     if (!busy) {
                         idlePolls++;
-                        if ((chunkStarted && idlePolls >= 2) || (!chunkStarted && elapsed > 2200)) {
+                        if ((chunkStarted && idlePolls >= 2) || (!chunkStarted && elapsed > 1800)) {
                             console.warn('[TTS] Watchdog advancing chunk after silent completion.');
                             advanceNext();
                             return;
@@ -508,11 +509,11 @@
                         idlePolls = 0;
                     }
                     if (elapsed > maxWaitMs) {
-                        console.warn('[TTS] Watchdog timeout; advancing.');
+                        console.warn('[TTS] Watchdog timeout; forcing next chunk.');
                         try { window.speechSynthesis.cancel(); } catch (_) {}
                         advanceNext();
                     }
-                }, 400);
+                }, 300);
 
                 setTimeout(() => {
                     if (window.speechSynthesis.paused) {
