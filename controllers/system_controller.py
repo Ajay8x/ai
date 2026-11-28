@@ -68,7 +68,7 @@ def get_settings(current_user: Dict[str, Any] = Depends(require_authenticated_us
             "local_model_path": config.llm.local_model_path,
             "temperature": config.llm.temperature,
             "max_tokens": config.llm.max_tokens,
-            "thinking_mode": False,
+            "thinking_mode": config.llm.thinking_mode,
             "brain_status": brain_status
         },
         "neural": neural_diag,
@@ -109,8 +109,8 @@ async def update_settings(req: SettingsUpdateRequest, admin: Dict[str, Any] = De
         updated.append("onnx_model_path=updated")
         reload_neural = True
     if req.thinking_mode is not None:
-        config.llm.thinking_mode = False
-        updated.append("thinking_mode=false (server enforced)")
+        config.llm.thinking_mode = bool(req.thinking_mode)
+        updated.append(f"thinking_mode={config.llm.thinking_mode}")
     # Persist
     config.save_to_file()
 

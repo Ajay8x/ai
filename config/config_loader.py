@@ -211,9 +211,8 @@ class AppConfig:
                         for k in PERSISTED_LLM_FIELDS:
                             if k in data["llm"] and hasattr(config.llm, k):
                                 setattr(config.llm, k, data["llm"][k])
-                        # Never re-enable hidden chain-of-thought output from a
-                        # stale settings file.
-                        config.llm.thinking_mode = False
+                        if "thinking_mode" not in data["llm"]:
+                            config.llm.thinking_mode = os.getenv("LLM_THINKING_MODE", "false").lower() == "true"
                     if "neural" in data:
                         for k in PERSISTED_NEURAL_FIELDS:
                             if k in data["neural"] and hasattr(config.neural, k):

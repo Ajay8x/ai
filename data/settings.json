@@ -6,7 +6,7 @@
         "max_tokens": 2048,
         "cpu_threads": 12,
         "local_model_path": "",
-        "thinking_mode": false
+        "thinking_mode": true
     },
     "neural": {
         "backend": "auto",

@@ -159,9 +159,28 @@ def _format_fast_path_thought(
 
 
 def sanitize_model_output(text: str) -> str:
-    """Remove private reasoning blocks before persistence or delivery."""
+    """Format or strip reasoning blocks based on LLM_THINKING_MODE."""
     import re
-    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", str(text or ""), flags=re.IGNORECASE)
+    raw = str(text or "")
+    try:
+        from config.config_loader import config
+        show_thinking = bool(config.llm.thinking_mode)
+    except Exception:
+        show_thinking = False
+
+    if show_thinking:
+        def _fmt_think(match: re.Match) -> str:
+            inner = match.group(1).strip()
+            if not inner:
+                return ""
+            quoted = "\n".join(f"> {line}" for line in inner.splitlines())
+            return f"> 💭 **Thinking:**\n{quoted}\n\n"
+
+        formatted = re.sub(r"<think>([\s\S]*?)</think>", _fmt_think, raw, flags=re.IGNORECASE)
+        formatted = re.sub(r"<think>([\s\S]*)$", _fmt_think, formatted, flags=re.IGNORECASE)
+        return formatted.strip()
+
+    cleaned = re.sub(r"<think>[\s\S]*?</think>", "", raw, flags=re.IGNORECASE)
     cleaned = re.sub(r"<think>[\s\S]*$", "", cleaned, flags=re.IGNORECASE)
     return cleaned.strip()
 

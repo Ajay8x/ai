@@ -38,9 +38,11 @@ def format_system_prompt(
 ) -> str:
     from config.config_loader import config
     prompt = AJAX_SYSTEM_PROMPT
-    # Private chain-of-thought is never requested or exposed. The model should
-    # provide only a concise, user-facing explanation or useful steps.
-    prompt += "\n\n--- RESPONSE POLICY ---\nDo not output private chain-of-thought or <think> tags. Give a concise answer with brief user-facing steps when helpful."
+    use_thinking = config.llm.thinking_mode if thinking_mode is None else bool(thinking_mode)
+    if use_thinking:
+        prompt += "\n\n--- RESPONSE POLICY ---\nFirst show your concise step-by-step reasoning inside <think>...</think> tags, then give the clear final answer."
+    else:
+        prompt += "\n\n--- RESPONSE POLICY ---\nDo not output private chain-of-thought or <think> tags. Give a concise answer with brief user-facing steps when helpful."
 
     if intent_context:
         prompt += f"\n\n--- NEURAL INTENT CONTEXT ---\n{intent_context}"

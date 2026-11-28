@@ -18,7 +18,7 @@ class TestSettings(unittest.TestCase):
 
         self.assertEqual(payload["neural"]["num_classes"], payload["neural"]["intents_dataset_count"])
         self.assertEqual(payload["neural"]["num_classes"], 92)
-        self.assertEqual(payload["llm"]["thinking_mode"], False)
+        self.assertIsInstance(payload["llm"]["thinking_mode"], bool)
         self.assertNotIn("gemini_key_masked", payload["llm"])
 
     def test_settings_page_uses_correct_safe_defaults(self):
