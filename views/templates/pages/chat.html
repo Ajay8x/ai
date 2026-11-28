@@ -698,7 +698,17 @@
                 },
                 {
                     continuous: false,
+                    keepListening: true,
                     silentToast,
+                    onSilence: () => {
+                        if (voiceConversationMode && !isFullStreaming) {
+                            setTimeout(() => {
+                                if (voiceConversationMode && !isFullStreaming) {
+                                    startChatVoiceLoop(true);
+                                }
+                            }, 250);
+                        }
+                    },
                     onCancel: () => {
                         voiceConversationMode = false;
                     }

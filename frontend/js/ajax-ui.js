@@ -546,16 +546,23 @@
                 inputEl.dispatchEvent(new Event('input', { bubbles: true }));
             };
 
+            let lastSttError = null;
+
             globalRecognition.onerror = (e) => {
+                lastSttError = e.error;
                 console.warn('[STT] Speech recognition error:', e.error);
                 if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
                     manualStopRequested = true;
                     window.showToast('Microphone access denied. Please allow microphone permission.', 'error');
-                } else if (e.error === 'no-speech' || e.error === 'aborted') {
-                    manualStopRequested = true;
-                    if (e.error === 'no-speech' && window.showToast) {
-                        window.showToast(currentLang === 'hi' ? 'कोई आवाज़ नहीं सुनी — माइक बंद किया।' : 'No speech detected — mic stopped.', 'info');
+                } else if (e.error === 'no-speech') {
+                    if (!(options && options.keepListening)) {
+                        manualStopRequested = true;
+                        if (window.showToast) {
+                            window.showToast(currentLang === 'hi' ? 'कोई आवाज़ नहीं सुनी — माइक बंद किया।' : 'No speech detected — mic stopped.', 'info');
+                        }
                     }
+                } else if (e.error === 'aborted') {
+                    manualStopRequested = true;
                 } else {
                     manualStopRequested = true;
                     window.showToast(`Voice typing: ${e.error}`, 'warning');
@@ -564,11 +571,13 @@
             };
 
             globalRecognition.onend = () => {
-                const shouldAutoSend = !manualStopRequested;
+                const shouldAutoContinue = !manualStopRequested;
                 const finalText = (inputEl.value || '').trim();
                 window.stopVoiceDictation();
-                if (shouldAutoSend && finalText && onFinishCallback && typeof onFinishCallback === 'function') {
+                if (shouldAutoContinue && finalText && onFinishCallback && typeof onFinishCallback === 'function') {
                     onFinishCallback(finalText);
+                } else if (shouldAutoContinue && !finalText && options && options.keepListening && typeof options.onSilence === 'function') {
+                    options.onSilence(lastSttError);
                 } else if (options && typeof options.onCancel === 'function') {
                     options.onCancel();
                 }

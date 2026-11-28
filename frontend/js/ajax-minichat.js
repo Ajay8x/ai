@@ -117,7 +117,17 @@
             },
             {
                 continuous: false,
+                keepListening: true,
                 silentToast,
+                onSilence: () => {
+                    if (window._miniVoiceConversationMode && !isStreaming) {
+                        setTimeout(() => {
+                            if (window._miniVoiceConversationMode && !isStreaming) {
+                                startMiniVoiceLoop(true);
+                            }
+                        }, 250);
+                    }
+                },
                 onCancel: () => {
                     window._miniVoiceConversationMode = false;
                 }
