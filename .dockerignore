@@ -8,9 +8,18 @@
 .gitignore
 .gitattributes
 .vercelignore
+.env
 .env.local
+.gsd/
+.agent/
+.agents/
 .system_generated/
 scratch/
+build/
+dist/
+*.bat
+*.spec
+ajax-ai-master-prompt.md
 
 # Python Cache & Environments
 __pycache__/
