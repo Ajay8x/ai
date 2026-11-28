@@ -413,10 +413,21 @@
                            || voices[0];
             }
 
+            const clearTtsTimers = () => {
+                if (window._ttsResumeTimer) {
+                    clearInterval(window._ttsResumeTimer);
+                    window._ttsResumeTimer = null;
+                }
+                if (window._ttsWatchdogTimer) {
+                    clearInterval(window._ttsWatchdogTimer);
+                    window._ttsWatchdogTimer = null;
+                }
+            };
+
             const speakChunkAt = (idx) => {
                 if (window._ttsManualCancel || mySessionId !== window._ttsSessionId) return;
+                clearTtsTimers();
                 if (idx >= chunks.length) {
-                    if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
                     window._activeUtterance = null;
                     invokeOnEnd();
                     return;
@@ -436,26 +447,36 @@
                 utterance.pitch = 1.0;
                 utterance.volume = 1.0;
 
-                utterance.onstart = () => {
-                    if (idx === 0) {
-                        console.log('[TTS] Speaking initiated via voice:', chosenVoice ? chosenVoice.name : 'default');
-                        if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
-                        window._ttsResumeTimer = setInterval(() => {
-                            if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
-                                window.speechSynthesis.resume();
-                            }
-                        }, 5000);
-                    }
-                };
+                let chunkDone = false;
+                let chunkStarted = false;
+                let idlePolls = 0;
+                const startedAt = Date.now();
+                const maxWaitMs = Math.max(8000, chunks[idx].length * 140);
 
-                utterance.onend = () => {
+                const advanceNext = () => {
+                    if (chunkDone) return;
+                    chunkDone = true;
+                    clearTtsTimers();
                     if (window._ttsManualCancel || mySessionId !== window._ttsSessionId) return;
                     speakChunkAt(idx + 1);
                 };
 
+                utterance.onstart = () => {
+                    chunkStarted = true;
+                    if (idx === 0) {
+                        console.log('[TTS] Speaking initiated via voice:', chosenVoice ? chosenVoice.name : 'default');
+                    }
+                };
+
+                utterance.onend = () => {
+                    advanceNext();
+                };
+
                 utterance.onerror = (e) => {
                     console.warn('[TTS] Speech error or interrupted:', e);
-                    if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
+                    if (chunkDone) return;
+                    chunkDone = true;
+                    clearTtsTimers();
                     window._activeUtterance = null;
                     if (!window._ttsManualCancel && mySessionId === window._ttsSessionId) {
                         invokeOnEnd();
@@ -464,6 +485,34 @@
 
                 window.speechSynthesis.resume();
                 window.speechSynthesis.speak(utterance);
+
+                // Watchdog: recovers if Chrome drops onend or stalls paused
+                window._ttsWatchdogTimer = setInterval(() => {
+                    if (chunkDone || window._ttsManualCancel || mySessionId !== window._ttsSessionId) {
+                        clearTtsTimers();
+                        return;
+                    }
+                    if (window.speechSynthesis.paused) {
+                        window.speechSynthesis.resume();
+                    }
+                    const elapsed = Date.now() - startedAt;
+                    const busy = window.speechSynthesis.speaking || window.speechSynthesis.pending;
+                    if (!busy) {
+                        idlePolls++;
+                        if ((chunkStarted && idlePolls >= 2) || (!chunkStarted && elapsed > 2200)) {
+                            console.warn('[TTS] Watchdog advancing chunk after silent completion.');
+                            advanceNext();
+                            return;
+                        }
+                    } else {
+                        idlePolls = 0;
+                    }
+                    if (elapsed > maxWaitMs) {
+                        console.warn('[TTS] Watchdog timeout; advancing.');
+                        try { window.speechSynthesis.cancel(); } catch (_) {}
+                        advanceNext();
+                    }
+                }, 400);
 
                 setTimeout(() => {
                     if (window.speechSynthesis.paused) {
@@ -486,6 +535,7 @@
         if ('speechSynthesis' in window) {
             try {
                 if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
+                if (window._ttsWatchdogTimer) clearInterval(window._ttsWatchdogTimer);
                 window._activeUtterance = null;
                 window.speechSynthesis.cancel();
             } catch (_) {}
