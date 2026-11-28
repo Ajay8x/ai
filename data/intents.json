@@ -61,7 +61,8 @@
         "who are you",
         "hello postgresql check",
         "hello",
-        "ram"
+        "ram",
+        "mera name kya hai"
       ],
       "tool": null,
       "response": "Hello! How can I assist you today?"
@@ -868,7 +869,8 @@
         "isame kya hai",
         "explain persona/tone in detail with example",
         "explain offline indexing phase in detail with example",
-        "explain arrow keys in detail with example"
+        "explain arrow keys in detail with example",
+        "isame name kya hai"
       ],
       "tool": "search_wikipedia"
     },
