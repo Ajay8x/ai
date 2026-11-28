@@ -314,6 +314,32 @@
 
     window._activeUtterance = null;
     window._ttsManualCancel = false;
+    window._ttsSessionId = 0;
+
+    function splitSpeechChunks(text, maxChunkLen = 240) {
+        const capped = text.length > 1800 ? text.substring(0, 1800) + '...' : text;
+        const sentences = capped.match(/[^.!?।]+[.!?।]*\s*/g) || [capped];
+        const chunks = [];
+        let current = '';
+        for (const s of sentences) {
+            if ((current + s).length <= maxChunkLen) {
+                current += s;
+            } else {
+                if (current.trim()) chunks.push(current.trim());
+                if (s.length > maxChunkLen) {
+                    for (let i = 0; i < s.length; i += maxChunkLen) {
+                        const part = s.slice(i, i + maxChunkLen).trim();
+                        if (part) chunks.push(part);
+                    }
+                    current = '';
+                } else {
+                    current = s;
+                }
+            }
+        }
+        if (current.trim()) chunks.push(current.trim());
+        return chunks.length ? chunks : [capped];
+    }
 
     window.speakText = function(text, lang = null, force = false, onEndCallback = null) {
         let endInvoked = false;
@@ -346,6 +372,7 @@
             }
 
             window._ttsManualCancel = false;
+            const mySessionId = ++window._ttsSessionId;
 
             // Only cancel if actively speaking
             if (window.speechSynthesis.speaking) {
@@ -360,15 +387,11 @@
             loadVoices();
             const voices = availableVoices.length > 0 ? availableVoices : window.speechSynthesis.getVoices();
 
-            // Take first 600 characters for fluid conversational speech without browser lockup
-            const speechSnippet = clean.length > 600 ? clean.substring(0, 600) + '...' : clean;
-
-            const utterance = new SpeechSynthesisUtterance(speechSnippet);
-            window._activeUtterance = utterance; // Prevent Chrome V8 garbage collection bug!
+            const chunks = splitSpeechChunks(clean, 240);
 
             // Determine language preference and detect characters
             const currentLang = lang || (window.ajaxState ? window.ajaxState.getLanguage() : 'en');
-            const hasDevanagari = /[\u0900-\u097F]/.test(speechSnippet);
+            const hasDevanagari = /[\u0900-\u097F]/.test(clean);
 
             let chosenVoice = null;
             let hindiVoice = null;
@@ -390,53 +413,66 @@
                            || voices[0];
             }
 
-            if (chosenVoice) {
-                utterance.voice = chosenVoice;
-                utterance.lang = chosenVoice.lang || (hasDevanagari ? 'hi-IN' : 'en-US');
-            } else {
-                utterance.lang = hasDevanagari ? 'hi-IN' : 'en-US';
-            }
+            const speakChunkAt = (idx) => {
+                if (window._ttsManualCancel || mySessionId !== window._ttsSessionId) return;
+                if (idx >= chunks.length) {
+                    if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
+                    window._activeUtterance = null;
+                    invokeOnEnd();
+                    return;
+                }
 
-            utterance.rate = 1.0;
-            utterance.pitch = 1.0;
-            utterance.volume = 1.0;
+                const utterance = new SpeechSynthesisUtterance(chunks[idx]);
+                window._activeUtterance = utterance; // Prevent Chrome V8 garbage collection bug!
 
-            utterance.onstart = () => {
-                console.log('[TTS] Speaking initiated via voice:', chosenVoice ? chosenVoice.name : 'default');
-                // Chrome 14-second cutoff keepalive
-                window._ttsResumeTimer = setInterval(() => {
-                    if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
+                if (chosenVoice) {
+                    utterance.voice = chosenVoice;
+                    utterance.lang = chosenVoice.lang || (hasDevanagari ? 'hi-IN' : 'en-US');
+                } else {
+                    utterance.lang = hasDevanagari ? 'hi-IN' : 'en-US';
+                }
+
+                utterance.rate = 1.02;
+                utterance.pitch = 1.0;
+                utterance.volume = 1.0;
+
+                utterance.onstart = () => {
+                    if (idx === 0) {
+                        console.log('[TTS] Speaking initiated via voice:', chosenVoice ? chosenVoice.name : 'default');
+                        if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
+                        window._ttsResumeTimer = setInterval(() => {
+                            if (window.speechSynthesis.speaking && window.speechSynthesis.paused) {
+                                window.speechSynthesis.resume();
+                            }
+                        }, 5000);
+                    }
+                };
+
+                utterance.onend = () => {
+                    if (window._ttsManualCancel || mySessionId !== window._ttsSessionId) return;
+                    speakChunkAt(idx + 1);
+                };
+
+                utterance.onerror = (e) => {
+                    console.warn('[TTS] Speech error or interrupted:', e);
+                    if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
+                    window._activeUtterance = null;
+                    if (!window._ttsManualCancel && mySessionId === window._ttsSessionId) {
+                        invokeOnEnd();
+                    }
+                };
+
+                window.speechSynthesis.resume();
+                window.speechSynthesis.speak(utterance);
+
+                setTimeout(() => {
+                    if (window.speechSynthesis.paused) {
                         window.speechSynthesis.resume();
                     }
-                }, 5000);
+                }, 60);
             };
 
-            utterance.onend = () => {
-                console.log('[TTS] Speech finished.');
-                if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
-                window._activeUtterance = null;
-                invokeOnEnd();
-            };
-
-            utterance.onerror = (e) => {
-                console.warn('[TTS] Speech error or interrupted:', e);
-                if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
-                window._activeUtterance = null;
-                if (!window._ttsManualCancel) {
-                    invokeOnEnd();
-                }
-            };
-
-            // Immediate resume and speak directly in the user gesture context!
-            window.speechSynthesis.resume();
-            window.speechSynthesis.speak(utterance);
-
-            // Chrome unpause safety check
-            setTimeout(() => {
-                if (window.speechSynthesis.paused) {
-                    window.speechSynthesis.resume();
-                }
-            }, 60);
+            speakChunkAt(0);
 
         } catch (err) {
             console.error('[TTS] SpeechSynthesis error:', err);
@@ -446,6 +482,7 @@
 
     window.stopSpeech = function() {
         window._ttsManualCancel = true;
+        window._ttsSessionId++;
         if ('speechSynthesis' in window) {
             try {
                 if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);

@@ -578,6 +578,24 @@
                 <button type="button" onclick="clearChatUploadStatus()" title="Dismiss upload status" aria-label="Dismiss upload status"><i class="fa-solid fa-xmark"></i></button>
             </div>
 
+            <div id="voiceModeBar" style="display:none; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px; margin-bottom:10px; border-radius:12px; background:linear-gradient(135deg, rgba(6,182,212,0.12), rgba(139,92,246,0.12)); border:1px solid rgba(56,189,248,0.35);">
+                <div style="display:flex; align-items:center; gap:10px; min-width:0;">
+                    <span id="voiceModeOrb" style="width:14px; height:14px; border-radius:50%; background:#22d3ee; box-shadow:0 0 12px #22d3ee; flex-shrink:0; display:inline-block;"></span>
+                    <div style="min-width:0;">
+                        <div id="voiceModeLabel" style="font-size:13px; font-weight:600; color:var(--text-main);">Listening... Boliye</div>
+                        <div style="font-size:11px; color:var(--text-dim);">ChatGPT Voice Mode • Auto-send &amp; continuous listen active</div>
+                    </div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-shrink:0;">
+                    <button type="button" id="voiceInterruptBtn" onclick="interruptAndListen()" class="btn-secondary" style="display:none; padding:5px 10px; font-size:11.5px; border-color:rgba(56,189,248,0.4); color:#7dd3fc;">
+                        <i class="fa-solid fa-microphone"></i> Interrupt &amp; Speak
+                    </button>
+                    <button type="button" onclick="stopVoiceConversation()" class="btn-secondary" style="padding:5px 10px; font-size:11.5px; border-color:rgba(244,63,94,0.4); color:#fda4af;">
+                        <i class="fa-solid fa-xmark"></i> End Voice
+                    </button>
+                </div>
+            </div>
+
             <div style="display:flex; gap:10px; align-items:center;">
                 <input type="file" id="chatFileInput" accept=".txt,.md,.py,.json,.csv,.yaml,.yml,.html,.js,.ts,.css,.pdf,.docx,.png,.jpg,.jpeg,.webp" hidden onchange="handleChatFileSelected(this)">
                 <button type="button" class="chat-file-upload-btn" id="chatFileUploadBtn" onclick="document.getElementById('chatFileInput').click()" title="Upload a document for RAG questions" aria-label="Upload a document for RAG questions">
@@ -682,11 +700,51 @@
 
     let voiceConversationMode = false;
 
+    function setVoiceModeUI(state) {
+        const bar = document.getElementById('voiceModeBar');
+        const orb = document.getElementById('voiceModeOrb');
+        const label = document.getElementById('voiceModeLabel');
+        const interruptBtn = document.getElementById('voiceInterruptBtn');
+        if (!bar || !orb || !label) return;
+
+        if (!voiceConversationMode || state === 'off') {
+            bar.style.display = 'none';
+            if (interruptBtn) interruptBtn.style.display = 'none';
+            return;
+        }
+        bar.style.display = 'flex';
+        const states = {
+            listening: { color: '#22d3ee', text: 'Listening... Boliye (Auto-Send ON)', showInterrupt: false },
+            thinking:  { color: '#f59e0b', text: 'Thinking... Jawab ban raha hai', showInterrupt: false },
+            speaking:  { color: '#a855f7', text: 'AJAX AI bol raha hai...', showInterrupt: true }
+        };
+        const cfg = states[state] || states.listening;
+        orb.style.background = cfg.color;
+        orb.style.boxShadow = `0 0 14px ${cfg.color}`;
+        label.textContent = cfg.text;
+        if (interruptBtn) interruptBtn.style.display = cfg.showInterrupt ? 'inline-flex' : 'none';
+    }
+
+    function interruptAndListen() {
+        if (window.stopSpeech) window.stopSpeech();
+        voiceConversationMode = true;
+        setVoiceModeUI('listening');
+        startChatVoiceLoop(true);
+    }
+
+    function stopVoiceConversation() {
+        voiceConversationMode = false;
+        if (window.stopSpeech) window.stopSpeech();
+        if (window.stopVoiceDictation) window.stopVoiceDictation();
+        setVoiceModeUI('off');
+    }
+
     function startChatVoiceLoop(silentToast = false) {
         const input = document.getElementById('fullChatInput');
         const micBtn = document.getElementById('chatMicBtn');
         if (!input || !micBtn) return;
 
+        setVoiceModeUI('listening');
         if (window.toggleVoiceDictation) {
             window.toggleVoiceDictation(
                 input,
@@ -711,6 +769,7 @@
                     },
                     onCancel: () => {
                         voiceConversationMode = false;
+                        setVoiceModeUI('off');
                     }
                 }
             );
@@ -753,12 +812,12 @@
 
     function toggleChatVoiceDictation() {
         if (window.isVoiceDictating && window.isVoiceDictating()) {
-            voiceConversationMode = false;
-            if (window.stopVoiceDictation) window.stopVoiceDictation();
+            stopVoiceConversation();
             return;
         }
         if (window.stopSpeech) window.stopSpeech();
         voiceConversationMode = true;
+        setVoiceModeUI('listening');
         startChatVoiceLoop(false);
     }
     window.toggleChatVoiceDictation = toggleChatVoiceDictation;
@@ -1149,6 +1208,9 @@
     async function sendFullChatMessage(fromVoice = false) {
         if (!fromVoice) {
             voiceConversationMode = false;
+            setVoiceModeUI('off');
+        } else {
+            setVoiceModeUI('thinking');
         }
         const input = document.getElementById('fullChatInput');
         const text = input.value.trim();
@@ -1278,6 +1340,7 @@
                 }
             };
             if (shouldSpeak && fullResponse && window.speakText) {
+                if (voiceConversationMode) setVoiceModeUI('speaking');
                 if (window.playAudioTone) window.playAudioTone('message');
                 window.speakText(
                     fullResponse,
