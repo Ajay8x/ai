@@ -149,6 +149,8 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
 
         # Cloudinary cloud backup if configured
         cloud_url = None
+        cloud_public_id = None
+        cloud_resource_type = None
         if config.cloud_name and config.cloud_api_key and config.cloud_api_secret:
             try:
                 import cloudinary
@@ -166,18 +168,26 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
                     unique_filename=True
                 )
                 cloud_url = upload_res.get("secure_url")
+                cloud_public_id = upload_res.get("public_id")
+                cloud_resource_type = upload_res.get("resource_type") or "raw"
                 ajax_logger.info(f"File uploaded to Cloudinary: {cloud_url}")
             except Exception as ce:
                 ajax_logger.warning(f"Cloudinary upload skipped or failed: {ce}")
         
+        cloud_meta = {
+            "cloud_public_id": cloud_public_id,
+            "cloud_resource_type": cloud_resource_type,
+            "cloud_url": cloud_url,
+        }
+
         # Index document into the user-owned RAG scope (with Gemini Vision OCR for images / scanned PDFs).
         if extension in IMAGE_EXTENSIONS:
             mime_map = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}
             ocr_text = _extract_text_via_gemini_vision(file_bytes, mime_map.get(extension, "image/png"), original_filename)
             if ocr_text:
-                rag_store.index_text(ocr_text, source_key=file_path, display_name=original_filename, user_id=current_user["id"])
+                rag_store.index_text(ocr_text, source_key=file_path, display_name=original_filename, user_id=current_user["id"], extra_meta=cloud_meta)
         else:
-            rag_store.index_file(file_path, user_id=current_user["id"], display_name=original_filename)
+            rag_store.index_file(file_path, user_id=current_user["id"], display_name=original_filename, extra_meta=cloud_meta)
             chunks_count = sum(
                 1 for d in rag_store.documents
                 if d.get("source") == file_path and d.get("user_id") == current_user["id"]
@@ -185,7 +195,7 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
             if chunks_count == 0 and extension == ".pdf":
                 ocr_text = _extract_text_via_gemini_vision(file_bytes, "application/pdf", original_filename)
                 if ocr_text:
-                    rag_store.index_text(ocr_text, source_key=file_path, display_name=original_filename, user_id=current_user["id"])
+                    rag_store.index_text(ocr_text, source_key=file_path, display_name=original_filename, user_id=current_user["id"], extra_meta=cloud_meta)
 
         chunks_count = sum(
             1 for d in rag_store.documents
@@ -217,18 +227,70 @@ def _process_upload_document(req: UploadRequest, current_user: Dict[str, Any]):
 
 @upload_router.get("/documents")
 async def list_my_documents(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
-    """Return ONLY the authenticated user's uploaded RAG documents."""
-    return {"documents": rag_store.list_user_documents(current_user["id"])}
+    """Regular users see only their own documents; admins see all users' documents grouped with owner info."""
+    is_admin = current_user.get("role") == "admin"
+    if is_admin:
+        docs = rag_store.list_user_documents(include_all=True)
+        try:
+            from database.crud import list_all_users
+            user_map = {str(u.get("id")): u for u in list_all_users()}
+        except Exception:
+            user_map = {}
+        for d in docs:
+            u = user_map.get(str(d.get("user_id")), {})
+            d["owner_username"] = u.get("username") or str(d.get("user_id"))[:12]
+            d["owner_email"] = u.get("email") or ""
+        return {"documents": docs, "is_admin": True}
+    return {"documents": rag_store.list_user_documents(current_user["id"]), "is_admin": False}
 
 
 @upload_router.delete("/documents")
-async def delete_my_document(source: str, current_user: Dict[str, Any] = Depends(require_authenticated_user)):
-    """Delete ONLY a document owned by the current authenticated user."""
+async def delete_my_document(
+    source: str,
+    owner_id: str = "",
+    current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Delete a RAG document from Memory, MongoDB, and Cloudinary (never touches learned training data).
+
+    Regular users can delete ONLY their own documents. Admins can delete any user's document.
+    """
     target = (source or "").strip()
     if not target:
         raise HTTPException(status_code=400, detail="Document source is required.")
-    removed = rag_store.remove_source(target, user_id=current_user["id"])
+
+    is_admin = current_user.get("role") == "admin"
+    target_user_id = owner_id.strip() if (is_admin and owner_id.strip()) else current_user["id"]
+
+    removed, cloud_targets = rag_store.remove_source_with_meta(target, user_id=target_user_id)
     if removed <= 0:
-        raise HTTPException(status_code=404, detail="Document not found in your account.")
-    ajax_logger.info(f"User {current_user['id']} deleted RAG document '{target}' ({removed} chunks).")
-    return {"success": True, "removed_chunks": removed, "message": "Document deleted successfully."}
+        raise HTTPException(status_code=404, detail="Document not found.")
+
+    cloud_deleted = 0
+    if cloud_targets and config.cloud_name and config.cloud_api_key and config.cloud_api_secret:
+        try:
+            import cloudinary
+            import cloudinary.uploader
+            cloudinary.config(
+                cloud_name=config.cloud_name,
+                api_key=config.cloud_api_key,
+                api_secret=config.cloud_api_secret,
+            )
+            for public_id, res_type in cloud_targets:
+                try:
+                    cloudinary.uploader.destroy(public_id, resource_type=res_type or "raw", invalidate=True)
+                    cloud_deleted += 1
+                except Exception as ce:
+                    ajax_logger.warning(f"Cloudinary destroy notice ({public_id}): {ce}")
+        except Exception as ce:
+            ajax_logger.warning(f"Cloudinary client notice: {ce}")
+
+    ajax_logger.info(
+        f"Actor {current_user['id']} deleted RAG document '{target}' for user {target_user_id} "
+        f"({removed} chunks, {cloud_deleted} Cloudinary asset(s))."
+    )
+    return {
+        "success": True,
+        "removed_chunks": removed,
+        "cloud_deleted": cloud_deleted,
+        "message": "Document deleted from RAG & Cloudinary (learned AI knowledge preserved).",
+    }

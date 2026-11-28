@@ -65,9 +65,9 @@
         <div>
             <h3 style="font-size:16px; font-weight:700; display:flex; align-items:center; gap:8px; margin:0;">
                 <i class="fa-solid fa-folder-tree" style="color:var(--accent-cyan);"></i>
-                <span>My Uploaded Documents</span>
+                <span id="myDocsHeading">My Uploaded Documents</span>
             </h3>
-            <div style="font-size:12px; color:var(--text-dim); margin-top:3px;">Only documents uploaded by your account are shown here. You can delete them anytime.</div>
+            <div id="myDocsSubtitle" style="font-size:12px; color:var(--text-dim); margin-top:3px;">Only documents uploaded by your account are shown here. Deleting removes files from RAG & Cloudinary without erasing learned AI knowledge.</div>
         </div>
         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
             <input type="text" id="myDocsSearchInput" class="form-input" placeholder="Search my documents..." oninput="filterMyDocuments()" style="padding:7px 12px; font-size:12.5px; width:220px;">
@@ -197,6 +197,7 @@
     });
 
     let myUploadedDocs = [];
+    let docsIsAdmin = false;
 
     function renderMyDocuments(docs) {
         const listEl = document.getElementById('myDocumentsList');
@@ -223,11 +224,21 @@
             const info = document.createElement('div');
             info.style.cssText = 'min-width:0;';
             const nameEl = document.createElement('div');
-            nameEl.style.cssText = 'font-weight:600; font-size:13.5px; color:var(--text-main); word-break:break-all;';
-            nameEl.textContent = doc.file_name || 'Document';
+            nameEl.style.cssText = 'font-weight:600; font-size:13.5px; color:var(--text-main); word-break:break-all; display:flex; align-items:center; gap:8px; flex-wrap:wrap;';
+            const titleSpan = document.createElement('span');
+            titleSpan.textContent = doc.file_name || 'Document';
+            nameEl.appendChild(titleSpan);
+
+            if (docsIsAdmin && doc.owner_username) {
+                const ownerBadge = document.createElement('span');
+                ownerBadge.style.cssText = 'font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.3); color:#7dd3fc;';
+                ownerBadge.textContent = `👤 ${doc.owner_username}`;
+                nameEl.appendChild(ownerBadge);
+            }
+
             const metaEl = document.createElement('div');
             metaEl.style.cssText = 'font-size:11.5px; color:var(--text-dim); margin-top:2px;';
-            metaEl.textContent = `${doc.chunks || 0} RAG chunk(s)`;
+            metaEl.textContent = `${doc.chunks || 0} RAG chunk(s)` + (doc.cloud_url ? ' • Cloud Backed Up' : '');
 
             info.appendChild(nameEl);
             info.appendChild(metaEl);
@@ -239,7 +250,7 @@
             delBtn.className = 'btn-secondary';
             delBtn.style.cssText = 'padding:6px 12px; font-size:12px; gap:6px; color:#fda4af; border-color:rgba(244,63,94,0.35); background:rgba(244,63,94,0.08); flex-shrink:0;';
             delBtn.innerHTML = '<i class="fa-solid fa-trash-can"></i><span>Delete</span>';
-            delBtn.onclick = () => deleteMyDocument(doc.source || doc.file_name, doc.file_name, delBtn);
+            delBtn.onclick = () => deleteMyDocument(doc.source || doc.file_name, doc.file_name, doc.user_id || '', delBtn);
 
             row.appendChild(left);
             row.appendChild(delBtn);
@@ -253,7 +264,10 @@
             renderMyDocuments(myUploadedDocs);
             return;
         }
-        renderMyDocuments(myUploadedDocs.filter(d => (d.file_name || '').toLowerCase().includes(q)));
+        renderMyDocuments(myUploadedDocs.filter(d =>
+            (d.file_name || '').toLowerCase().includes(q) ||
+            (d.owner_username || '').toLowerCase().includes(q)
+        ));
     }
 
     async function loadMyDocuments() {
@@ -265,6 +279,13 @@
             const res = await fetch('/api/documents', { headers, credentials: 'same-origin' });
             if (!res.ok) throw new Error(`HTTP ${res.status}`);
             const data = await res.json();
+            docsIsAdmin = Boolean(data.is_admin);
+            const heading = document.getElementById('myDocsHeading');
+            const sub = document.getElementById('myDocsSubtitle');
+            if (docsIsAdmin && heading && sub) {
+                heading.textContent = "All Users' Uploaded Documents (Admin View)";
+                sub.textContent = "Admin view: inspect and delete documents across all users (Memory + MongoDB + Cloudinary). Learned AI knowledge stays preserved.";
+            }
             myUploadedDocs = Array.isArray(data.documents) ? data.documents : [];
             filterMyDocuments();
         } catch (err) {
@@ -272,13 +293,17 @@
         }
     }
 
-    async function deleteMyDocument(source, fileName, btn) {
-        if (!confirm(`Delete "${fileName || 'this document'}" from your RAG knowledge store?`)) return;
+    async function deleteMyDocument(source, fileName, ownerId, btn) {
+        if (!confirm(`Delete "${fileName || 'this document'}" from RAG & Cloudinary? (Learned AI knowledge will NOT be deleted.)`)) return;
         if (btn) btn.disabled = true;
         try {
             const token = localStorage.getItem('ajax_session_token') || localStorage.getItem('ajax_token');
             const headers = token ? { 'Authorization': 'Bearer ' + token } : {};
-            const res = await fetch(`/api/documents?source=${encodeURIComponent(source)}`, {
+            let url = `/api/documents?source=${encodeURIComponent(source)}`;
+            if (docsIsAdmin && ownerId) {
+                url += `&owner_id=${encodeURIComponent(ownerId)}`;
+            }
+            const res = await fetch(url, {
                 method: 'DELETE',
                 headers,
                 credentials: 'same-origin'
@@ -287,7 +312,7 @@
             if (!res.ok || !data.success) {
                 throw new Error(data.detail || `Delete failed (HTTP ${res.status})`);
             }
-            if (window.showToast) window.showToast(`Deleted "${fileName}" (${data.removed_chunks || 0} chunks).`, 'success');
+            if (window.showToast) window.showToast(`Deleted "${fileName}" (${data.removed_chunks || 0} chunks, ${data.cloud_deleted || 0} cloud file).`, 'success');
             await loadMyDocuments();
         } catch (err) {
             if (window.showToast) window.showToast(err.message, 'error');

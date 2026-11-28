@@ -191,6 +191,9 @@ class RAGStore:
                         "chunk_index": doc.get("chunk_index", 0),
                         "total_chunks": doc.get("total_chunks", 1),
                         "uploaded_at": doc.get("uploaded_at", 0.0),
+                        "cloud_public_id": doc.get("cloud_public_id"),
+                        "cloud_resource_type": doc.get("cloud_resource_type"),
+                        "cloud_url": doc.get("cloud_url"),
                         "tokens": set(tokenize(chunk)),
                         "embedding": doc.get("embedding") or self.embedding_provider.embed(chunk, use_remote=False),
                         "user_id": doc.get("user_id", SYSTEM_SCOPE)
@@ -229,7 +232,14 @@ class RAGStore:
                     count += 1
         return count
 
-    def index_file(self, file_path: str, user_id: str = SYSTEM_SCOPE, display_name: Optional[str] = None, use_remote: bool = True) -> bool:
+    def index_file(
+        self,
+        file_path: str,
+        user_id: str = SYSTEM_SCOPE,
+        display_name: Optional[str] = None,
+        use_remote: bool = True,
+        extra_meta: Optional[Dict[str, Any]] = None,
+    ) -> bool:
         self._ensure_initialized()
         source = os.path.abspath(os.path.normpath(file_path))
         content = doc_loader.load_file(source)
@@ -263,6 +273,10 @@ class RAGStore:
                 "tokens": set(tokenize(chunk)),
                 "embedding": self.embedding_provider.embed(chunk, use_remote=use_remote)
             }
+            if extra_meta:
+                for mk, mv in extra_meta.items():
+                    if mv is not None:
+                        document[mk] = mv
             self.documents.append(document)
             mongo_records.append({k: v for k, v in document.items() if k != "tokens"})
 
@@ -276,7 +290,14 @@ class RAGStore:
 
         return True
 
-    def index_text(self, content: str, source_key: str, display_name: str, user_id: str = SYSTEM_SCOPE) -> bool:
+    def index_text(
+        self,
+        content: str,
+        source_key: str,
+        display_name: str,
+        user_id: str = SYSTEM_SCOPE,
+        extra_meta: Optional[Dict[str, Any]] = None,
+    ) -> bool:
         """Index pre-extracted text (e.g. from Gemini Vision OCR) under a user's RAG scope."""
         self._ensure_initialized()
         if not content or not str(content).strip():
@@ -306,6 +327,10 @@ class RAGStore:
                 "tokens": set(tokenize(chunk)),
                 "embedding": self.embedding_provider.embed(chunk),
             }
+            if extra_meta:
+                for mk, mv in extra_meta.items():
+                    if mv is not None:
+                        document[mk] = mv
             self.documents.append(document)
             mongo_records.append({k: v for k, v in document.items() if k != "tokens"})
 
@@ -317,43 +342,54 @@ class RAGStore:
                 ajax_logger.warning(f"Failed saving RAG chunks to MongoDB: {e}")
         return True
 
-    def list_user_documents(self, user_id: str) -> List[Dict[str, Any]]:
-        """List ONLY documents uploaded by the given user (strict per-user isolation)."""
+    def list_user_documents(self, user_id: Optional[str] = None, include_all: bool = False) -> List[Dict[str, Any]]:
+        """List documents for a user, or all user-uploaded documents when include_all=True (admin only)."""
         self._ensure_initialized()
-        if not user_id or user_id == SYSTEM_SCOPE:
+        if not include_all and (not user_id or user_id == SYSTEM_SCOPE):
             return []
-        grouped: Dict[str, Dict[str, Any]] = {}
+        grouped: Dict[Tuple[str, str], Dict[str, Any]] = {}
         for doc in self.documents:
-            if doc.get("user_id") != user_id:
+            doc_uid = doc.get("user_id", SYSTEM_SCOPE)
+            if include_all:
+                if doc_uid == SYSTEM_SCOPE:
+                    continue
+            elif doc_uid != user_id:
                 continue
             src = doc.get("source") or doc.get("file_name") or ""
-            key = self._source_key(src)
+            key = (str(doc_uid), self._source_key(src))
             if key not in grouped:
                 grouped[key] = {
+                    "user_id": doc_uid,
                     "source": src,
                     "file_name": doc.get("file_name") or os.path.basename(src),
                     "chunks": 0,
                     "uploaded_at": float(doc.get("uploaded_at") or 0.0),
+                    "cloud_url": doc.get("cloud_url"),
                 }
             grouped[key]["chunks"] += 1
         return sorted(grouped.values(), key=lambda x: x["uploaded_at"], reverse=True)
 
-    def remove_source(self, source: str, user_id: str = SYSTEM_SCOPE) -> int:
-        """Remove all indexed chunks belonging to one document source for the owning user."""
+    def remove_source_with_meta(self, source: str, user_id: str = SYSTEM_SCOPE) -> Tuple[int, List[Tuple[str, str]]]:
+        """Remove all indexed chunks belonging to one document source for the owning user and return Cloudinary targets."""
         self._ensure_initialized()
         if not source:
-            return 0
+            return 0, []
         target_key = self._source_key(source)
-        matched_sources = {
-            doc.get("source")
-            for doc in self.documents
+        matched_docs = [
+            doc for doc in self.documents
             if doc.get("user_id", SYSTEM_SCOPE) == user_id
             and (
                 doc.get("source") == source
                 or self._source_key(doc.get("source")) == target_key
                 or doc.get("file_name") == source
             )
-        }
+        ]
+        matched_sources = {doc.get("source") for doc in matched_docs if doc.get("source")}
+        cloud_targets = list({
+            (doc.get("cloud_public_id"), doc.get("cloud_resource_type") or "raw")
+            for doc in matched_docs
+            if doc.get("cloud_public_id")
+        })
         before = len(self.documents)
         self.documents = [
             doc for doc in self.documents
@@ -380,6 +416,11 @@ class RAGStore:
                 })
             except Exception as e:
                 ajax_logger.warning(f"Failed removing RAG chunks from MongoDB: {e}")
+        return removed, cloud_targets
+
+    def remove_source(self, source: str, user_id: str = SYSTEM_SCOPE) -> int:
+        """Remove all indexed chunks belonging to one document source for the owning user."""
+        removed, _ = self.remove_source_with_meta(source, user_id=user_id)
         return removed
 
     def get_stats(self) -> Dict[str, Any]:
