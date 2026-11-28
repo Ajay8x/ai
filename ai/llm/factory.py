@@ -480,6 +480,37 @@ def generate_offline_code(query: str) -> Optional[str]:
             "```"
         )
 
+    # 10e. How GraphRAG Works (Instant Knowledge Explanation)
+    if "graphrag" in q and any(term in q for term in ("how", "works", "work", "explain", "what")):
+        return (
+            "GraphRAG works by shifting the core of Retrieval-Augmented Generation (RAG) from a flat collection of isolated text chunks to a structured **knowledge graph** that captures how information is interconnected. It is fundamentally a **two-phase system**: an **offline indexing phase** that builds this graph, and an **online query phase** that retrieves from it using different strategies suited to different types of questions.\n\n"
+            "### 🏗️ Phase 1: Offline Indexing — Building the Knowledge Graph\n\n"
+            "This is the computationally intensive phase where raw documents are transformed into a queryable graph structure. It happens before any user query is made.\n\n"
+            "| Step | Core Action | Key Details |\n"
+            "| :--- | :--- | :--- |\n"
+            "| **1. Text Chunking** | Documents are split into smaller, manageable units called **TextUnits**. | Default chunk size is often around 1200 tokens. The chunk size involves a trade-off: smaller chunks improve entity recall but require more LLM calls. |\n"
+            "| **2. Entity & Relationship Extraction** | An LLM analyzes each TextUnit to extract **entities** (nodes: people, places, concepts) and **relationships** (edges: how entities connect). | Extraction is guided by prompts. A \"gleanings\" mechanism can be used to prompt the model to find missed entities. Duplicate entities are common at this stage. |\n"
+            "| **3. Graph Construction & Aggregation** | Extracted elements are aggregated and deduplicated into a unified knowledge graph. | Duplicate entities are merged, and edge weights can reflect the frequency or strength of co-occurrence. The graph is then stored in a graph database. |\n"
+            "| **4. Hierarchical Community Detection** | The graph is partitioned into clusters of strongly connected nodes, called **communities**. | GraphRAG uses the **Leiden algorithm** hierarchically, recursively finding sub-communities within communities. This creates multiple levels of granularity, from broad root communities to very specific leaf communities. |\n"
+            "| **5. Community Summarization** | The LLM generates a natural-language **report or summary** for each detected community. | Summaries describe the main themes, entities, and relationships within that cluster. These summaries are the key to answering broad, corpus-wide questions. |\n\n"
+            "### 🔍 Phase 2: Online Querying — Retrieval & Generation\n\n"
+            "When a user asks a question, GraphRAG selects a retrieval strategy based on the nature of the query. The main modes are:\n\n"
+            "**① Local Search — for specific, entity-centric questions**\n"
+            "This mode starts by finding relevant entities (e.g., via vector similarity on entity descriptions), then **traverses the graph neighborhood** to pull in related entities, relationships, and their associated source text chunks. It is ideal for questions that drill down into specific details.\n\n"
+            "**② Global Search — for broad, thematic, or summarization questions**\n"
+            "This mode uses the **community summaries** created during indexing. It employs a **map-reduce** process: it generates partial answers from many relevant community summaries in parallel (map), scores them for helpfulness, and then combines the high-scoring partial answers into a final response (reduce). This is GraphRAG's signature capability for answering questions like *\"What are the main themes across this entire corpus?\"*\n\n"
+            "**③ DRIFT Search — for hybrid questions**\n"
+            "**D**ynamic **R**easoning and **I**nference with **F**lexible **T**raversal blends local and global search. It starts with a broad exploration of community summaries and then \"drifts\" into local graph neighborhoods to gather more detailed, specific information as needed. It balances computational cost with depth of coverage.\n\n"
+            "**④ Basic Search (Fallback)**\n"
+            "A standard vector similarity search over text chunks, used as a simple fallback for straightforward queries that don't require graph reasoning.\n\n"
+            "### 💡 Why GraphRAG Matters: Key Advantages\n\n"
+            "The graph-based structure gives GraphRAG capabilities that traditional vector-only RAG lacks:\n\n"
+            "*   **Global Sensemaking:** Community summaries enable the system to answer questions that require synthesizing information across an entire document set, which is impossible with isolated chunk retrieval.\n"
+            "*   **Multi-Hop Reasoning:** The explicit graph structure preserves logical links between entities, allowing the system to \"walk\" paths across multiple documents to connect disparate pieces of information and answer complex, multi-step questions.\n"
+            "*   **Contextual Richness:** Retrieval returns not just a text chunk, but a web of related entities and relationships, providing the LLM with a more complete and structured context for generation.\n\n"
+            "In essence, GraphRAG works by building a **structured, hierarchical map of knowledge** during indexing, and then intelligently **navigating that map** during querying to retrieve either pinpoint details or broad thematic summaries, depending on what the question demands."
+        )
+
     # 10. Java Hello World & Basics
     if "java" in q and ("hello" in q or "starter" in q or "basic" in q or "simple" in q):
         return (
