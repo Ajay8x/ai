@@ -69,7 +69,7 @@ class LLMConfig:
     api_key: str = os.getenv("OPENAI_API_KEY", "").strip()
     groq_api_key: str = os.getenv("GROQ_API_KEY", "").strip()
     gemini_api_key: str = os.getenv("GEMINI_API_KEY", "").strip()
-    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-2.5-flash-lite").strip() or "gemini-2.5-flash-lite"
+    gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     deepseek_api_key: str = os.getenv("DEEPSEEK_API_KEY", "")
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
     local_model_path: str = os.getenv("LOCAL_MODEL_PATH", "")
@@ -252,12 +252,12 @@ class AppConfig:
         provider_norm = str(config.llm.provider).strip().lower()
         if config.llm.gemini_api_key and (not env_provider or provider_norm in {"ajax_gguf", "ajax_safetensors"}):
             config.llm.provider = "gemini"
-            config.llm.model = config.llm.gemini_model or "gemini-2.5-flash-lite"
+            config.llm.model = config.llm.gemini_model or "gemini-3.5-flash-lite"
             config.llm.local_model_path = ""
         elif provider_norm in {"ajax_gguf", "ajax_safetensors"} or provider_norm not in {"gemini", "ajax_local"}:
             if config.llm.gemini_api_key:
                 config.llm.provider = "gemini"
-                config.llm.model = config.llm.gemini_model or "gemini-2.5-flash-lite"
+                config.llm.model = config.llm.gemini_model or "gemini-3.5-flash-lite"
             else:
                 config.llm.provider = "ajax_local"
                 config.llm.model = "ajax-native-merged-intents"

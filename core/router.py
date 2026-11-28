@@ -203,7 +203,7 @@ def verify_answer_with_gemini(
             return draft_answer
 
         from ai.llm.gemini_provider import GeminiProvider
-        model = getattr(config.llm, "gemini_model", "gemini-2.5-flash-lite") or "gemini-2.5-flash-lite"
+        model = getattr(config.llm, "gemini_model", "gemini-3.5-flash-lite") or "gemini-3.5-flash-lite"
         verifier = GeminiProvider(api_key=api_key, model=model)
 
         target_lang = "Hindi (Devanagari)" if language == "hi" else "the same language as the user's question (English or Hinglish)"
@@ -291,11 +291,21 @@ class RequestRouter:
         add_training_example(raw_text=query, intent=intent, entities=entities, confidence=confidence, source=modality, user_id=user_id)
 
         # Step 2: High confidence fast path
+        q_low = query.lower()
         is_doc_question = any(
-            term in query.lower()
+            term in q_low
             for term in (".pdf", ".docx", ".txt", ".md", "pdf", "resume", "document", "uploaded", "upload", "file")
         )
-        if confidence >= 0.85 and direct_tool and not (direct_tool == "search_web" and is_doc_question):
+        is_time_question = any(
+            term in q_low
+            for term in ("time", "clock", "samay", "waqt", "baje", "date", "tareekh", "tarikh", "today", "aaj")
+        )
+        skip_direct_tool = (
+            (direct_tool == "search_web" and is_doc_question)
+            or (direct_tool == "get_system_time" and not is_time_question)
+            or ("graphrag" in q_low)
+        )
+        if confidence >= 0.85 and direct_tool and not skip_direct_tool:
             tool_obj = registry.get_tool(direct_tool)
             if tool_obj:
                 ajax_logger.info(f"Executing Direct Tool: '{direct_tool}' with entities: {entities}")
@@ -504,11 +514,21 @@ class RequestRouter:
         yield f"data: {json.dumps({'type': 'meta', 'intent': intent, 'confidence': confidence, 'tool': direct_tool})}\n\n"
 
         # Fast direct tool execution
+        q_low = query.lower()
         is_doc_question = any(
-            term in query.lower()
+            term in q_low
             for term in (".pdf", ".docx", ".txt", ".md", "pdf", "resume", "document", "uploaded", "upload", "file")
         )
-        if confidence >= 0.85 and direct_tool and not (direct_tool == "search_web" and is_doc_question):
+        is_time_question = any(
+            term in q_low
+            for term in ("time", "clock", "samay", "waqt", "baje", "date", "tareekh", "tarikh", "today", "aaj")
+        )
+        skip_direct_tool = (
+            (direct_tool == "search_web" and is_doc_question)
+            or (direct_tool == "get_system_time" and not is_time_question)
+            or ("graphrag" in q_low)
+        )
+        if confidence >= 0.85 and direct_tool and not skip_direct_tool:
             tool_obj = registry.get_tool(direct_tool)
             if tool_obj:
                 tool_res = registry.execute_tool(direct_tool, parameters=entities, confirmed_by_user=confirmed_by_user, user_id=user_id)

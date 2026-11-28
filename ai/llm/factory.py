@@ -719,30 +719,22 @@ class LocalRuleBasedFallbackProvider(BaseLLMProvider):
                 tokens_used=1
             )
 
-        # 2. Code Generation & Programming Requests
+        # 2. Pre-saved Instant Knowledge & Code Templates
+        direct_template = generate_offline_code(user_msg)
+        if direct_template:
+            return LLMResponse(
+                content=direct_template,
+                tool_calls=[],
+                model="instant_template_engine",
+                provider="ajax_local",
+                tokens_used=len(direct_template.split())
+            )
+
         is_coding = bool(
             re.search(r'\b(code|program|coding|script|class|method|function|syntax|algorithm|hello\s+world|snippet)\b', user_lower)
             or re.search(r'\b(java|python|c\+\+|cpp|c#|javascript|js|html|css|sql|rust|golang|php|swift|kotlin|typescript)\b', user_lower)
         )
         if is_coding:
-            code_resp = generate_offline_code(user_msg)
-            if code_resp:
-                thought = ""
-                if False:
-                    thought = (
-                        f"<think>\n"
-                        f"- Detected code generation request: '{user_msg}'\n"
-                        f"- Identified target language and algorithm patterns\n"
-                        f"- Structuring optimal implementation, documentation, and usage instructions\n"
-                        f"</think>\n\n"
-                    )
-                return LLMResponse(
-                    content=thought + code_resp,
-                    tool_calls=[],
-                    model="code_generator_engine",
-                    provider="ajax_local",
-                    tokens_used=len(code_resp.split())
-                )
             # If no offline template matched and Gemini is unavailable, return an honest notice
             # instead of returning unrelated web search snippets.
             return LLMResponse(
