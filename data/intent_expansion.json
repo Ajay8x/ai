@@ -72,7 +72,7 @@
     {"intent": "WIFI_STATUS", "patterns": ["check wifi status", "is wifi connected", "wifi ka status batao", "show wireless connection"]},
     {"intent": "BLUETOOTH_CONTROL", "patterns": ["turn bluetooth on", "connect bluetooth device", "bluetooth chalu karo", "show bluetooth devices"]},
     {"intent": "NETWORK_TEST", "patterns": ["test my internet", "check network speed", "network test karo", "is my connection working"]},
-    {"intent": "IP_LOOKUP", "patterns": ["show my ip address", "find the ip of this host", "ip address batao", "lookup an ip"]},
+    {"intent": "IP_LOOKUP", "tool": "get_ip_address", "patterns": ["show my ip address", "find the ip of this host", "ip address batao", "lookup an ip", "show my ip", "my ip"]},
     {"intent": "PROCESS_LIST", "patterns": ["list running processes", "what apps are running", "running processes dikhao", "show active programs"]},
     {"intent": "DISK_CLEANUP", "patterns": ["clean disk space", "remove temporary files", "disk clean karo", "free up storage"]},
     {"intent": "NOTIFICATION_CONTROL", "patterns": ["turn notifications off", "manage notifications", "notifications band karo", "enable desktop alerts"]},

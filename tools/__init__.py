@@ -4,7 +4,7 @@ Initializes and registers all built-in tools with ToolRegistry.
 """
 
 from tools.registry import registry
-from tools.system_tools import GetSystemTimeTool, GetSystemStatusTool
+from tools.system_tools import GetSystemTimeTool, GetSystemStatusTool, GetIpAddressTool
 from tools.web_tools import WebSearchTool, WikipediaTool, YouTubePlayTool, OpenWebsiteTool
 from tools.file_tools import SearchFilesTool, ReadFileTool, DeleteFileTool
 from tools.weather_tool import WeatherTool
@@ -23,6 +23,7 @@ def register_all_tools():
     tools = [
         GetSystemTimeTool(),
         GetSystemStatusTool(),
+        GetIpAddressTool(),
         WebSearchTool(),
         WikipediaTool(),
         YouTubePlayTool(),

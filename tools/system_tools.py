@@ -191,3 +191,53 @@ class SystemPowerTool(BaseTool):
             return ToolResult(success=True, output=messages[action])
         except Exception as e:
             return ToolResult(success=False, output=None, error=f"Power command failed: {str(e)}")
+
+
+class GetIpAddressTool(BaseTool):
+    name = "get_ip_address"
+    description = "Get the host machine's local IP address, hostname, and public IP address."
+    category = ToolCategory.SYSTEM
+    permission = PermissionLevel.SAFE
+    parameters_schema = {
+        "type": "object",
+        "properties": {},
+    }
+
+    def execute(self, **kwargs) -> ToolResult:
+        import socket
+        import urllib.request
+        import json
+
+        hostname = socket.gethostname()
+        local_ip = "127.0.0.1"
+        try:
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+                s.settimeout(1.5)
+                s.connect(("8.8.8.8", 80))
+                local_ip = s.getsockname()[0]
+        except Exception:
+            try:
+                local_ip = socket.gethostbyname(hostname)
+            except Exception:
+                pass
+
+        public_ip = None
+        try:
+            req = urllib.request.Request(
+                "https://api.ipify.org?format=json",
+                headers={"User-Agent": "AJAX-AI/3.0"},
+            )
+            with urllib.request.urlopen(req, timeout=2.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                public_ip = data.get("ip")
+        except Exception:
+            public_ip = None
+
+        lines = [f"Hostname: {hostname}", f"Local IP: {local_ip}"]
+        if public_ip:
+            lines.append(f"Public IP: {public_ip}")
+        return ToolResult(
+            success=True,
+            output="\n".join(lines),
+            metadata={"hostname": hostname, "local_ip": local_ip, "public_ip": public_ip},
+        )

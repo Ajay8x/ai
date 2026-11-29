@@ -57,13 +57,22 @@ class ContextManager:
                         for t in (".pdf", ".docx", ".txt", "pdf", "resume", "document", "file", "upload", "email", "phone", "number", "contact")
                     )
                     seen_citations = set()
+                    relevant_results = []
+                    has_explicit_selection = bool(active_document and active_document != "__none__")
                     for r in rag_results:
+                        has_score = r.get("score") is not None
                         score = float(r.get("score") or 0.0)
                         is_owner_doc = bool(r.get("is_owner"))
-                        # Only surface genuine document citations (skip low-relevance system noise on general questions)
-                        if not is_explicit_doc and not (is_owner_doc and score >= 0.65) and score < 0.85:
+                        if has_score and not has_explicit_selection:
+                            if not is_owner_doc and score < 0.25:
+                                continue
+                            if is_owner_doc and not is_explicit_doc and score < 0.12:
+                                continue
+                        relevant_results.append(r)
+                        # Only surface genuine document citations in UI badges
+                        if has_score and not is_explicit_doc and not (is_owner_doc and score >= 0.65) and score < 0.85:
                             continue
-                        if not is_owner_doc and score < 0.65 and not active_document:
+                        if has_score and not is_owner_doc and score < 0.65 and not has_explicit_selection:
                             continue
                         cit = r.get("citation") or r.get("file_name") or "Uploaded document"
                         if cit not in seen_citations:
@@ -73,7 +82,7 @@ class ContextManager:
                                 "citation": cit,
                             })
                     formatted_chunks = []
-                    for index, result in enumerate(rag_results, 1):
+                    for index, result in enumerate(relevant_results, 1):
                         citation = result.get("citation") or result.get("file_name") or "Uploaded document"
                         formatted_chunks.append(
                             f"[{index}] {citation}\n{result.get('chunk', '').strip()}"
