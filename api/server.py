@@ -16,7 +16,7 @@ if BASE_DIR not in sys.path:
     sys.path.insert(0, BASE_DIR)
 
 from fastapi import Depends, FastAPI, Request, HTTPException
-from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse
+from fastapi.responses import HTMLResponse, RedirectResponse, JSONResponse, FileResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.middleware.cors import CORSMiddleware
 import uvicorn
@@ -259,6 +259,30 @@ async def debug_endpoint(admin: dict = Depends(require_admin)):
         info["template_error"] = traceback.format_exc()
 
     return JSONResponse(info)
+
+# Service Worker & Offline Fallback Page
+@app.get("/sw.js")
+async def service_worker():
+    sw_path = os.path.join(FRONTEND_DIR, "sw.js")
+    if not os.path.exists(sw_path):
+        raise HTTPException(status_code=404, detail="Service worker not found")
+    return FileResponse(
+        sw_path,
+        media_type="application/javascript",
+        headers={
+            "Cache-Control": "no-cache",
+            "Service-Worker-Allowed": "/"
+        }
+    )
+
+
+@app.get("/offline.html")
+async def offline_page():
+    offline_path = os.path.join(FRONTEND_DIR, "offline.html")
+    if not os.path.exists(offline_path):
+        raise HTTPException(status_code=404, detail="Offline page not found")
+    return FileResponse(offline_path, media_type="text/html")
+
 
 # Redirect root to /AJAX/dashboard (or /AJAX/login if unauthenticated)
 @app.get("/")

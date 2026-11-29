@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AJAX AI — Server Offline</title>
+    <style>
+        :root {
+            --bg: #07090e;
+            --bg-card: rgba(13, 18, 29, 0.86);
+            --bg-code: rgba(7, 10, 18, 0.9);
+            --border: rgba(0, 242, 254, 0.18);
+            --accent: #00f2fe;
+            --accent-2: #6366f1;
+            --danger: #ff4d6d;
+            --ok: #22c55e;
+            --text: #e2e8f0;
+            --muted: #8b9bb4;
+            --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            --font-display: 'Syne', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+        }
+
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+
+        body {
+            min-height: 100vh;
+            background-color: var(--bg);
+            background-image:
+                radial-gradient(circle at 18% 20%, rgba(0, 242, 254, 0.10) 0%, transparent 42%),
+                radial-gradient(circle at 82% 78%, rgba(99, 102, 241, 0.12) 0%, transparent 45%),
+                linear-gradient(rgba(0, 242, 254, 0.03) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0, 242, 254, 0.03) 1px, transparent 1px);
+            background-size: 100% 100%, 100% 100%, 36px 36px, 36px 36px;
+            color: var(--text);
+            font-family: var(--font-mono);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 24px;
+            overflow: hidden;
+        }
+
+        .card {
+            width: 100%;
+            max-width: 540px;
+            background: var(--bg-card);
+            border: 1px solid var(--border);
+            border-radius: 18px;
+            padding: 36px 32px;
+            backdrop-filter: blur(18px);
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65), 0 0 40px rgba(0, 242, 254, 0.07);
+            position: relative;
+            text-align: center;
+        }
+
+        .pulse-wrap {
+            width: 84px;
+            height: 84px;
+            margin: 0 auto 22px;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .pulse-ring {
+            position: absolute;
+            inset: 0;
+            border-radius: 50%;
+            border: 1.5px solid rgba(0, 242, 254, 0.45);
+            animation: ripple 2.4s cubic-bezier(0.2, 0.8, 0.4, 1) infinite;
+        }
+
+        .pulse-ring:nth-child(2) {
+            animation-delay: 1.2s;
+        }
+
+        .orb {
+            width: 52px;
+            height: 52px;
+            border-radius: 50%;
+            background: radial-gradient(circle at 35% 35%, rgba(0, 242, 254, 0.35), rgba(99, 102, 241, 0.25));
+            border: 1px solid rgba(0, 242, 254, 0.55);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            box-shadow: 0 0 24px rgba(0, 242, 254, 0.25);
+        }
+
+        .orb svg {
+            width: 24px;
+            height: 24px;
+            stroke: var(--accent);
+            fill: none;
+            stroke-width: 2;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        @keyframes ripple {
+            0% { transform: scale(0.75); opacity: 0.9; }
+            100% { transform: scale(1.45); opacity: 0; }
+        }
+
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 5px 12px;
+            border-radius: 999px;
+            font-size: 11px;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            background: rgba(255, 77, 109, 0.12);
+            border: 1px solid rgba(255, 77, 109, 0.35);
+            color: #ff8fa3;
+            margin-bottom: 14px;
+        }
+
+        .badge.online {
+            background: rgba(34, 197, 94, 0.14);
+            border-color: rgba(34, 197, 94, 0.45);
+            color: #4ade80;
+        }
+
+        .dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--danger);
+            box-shadow: 0 0 8px var(--danger);
+        }
+
+        .badge.online .dot {
+            background: var(--ok);
+            box-shadow: 0 0 8px var(--ok);
+        }
+
+        h1 {
+            font-family: var(--font-display);
+            font-size: 28px;
+            font-weight: 800;
+            letter-spacing: -0.02em;
+            background: linear-gradient(135deg, #ffffff 20%, var(--accent) 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            margin-bottom: 10px;
+        }
+
+        .subtitle {
+            font-size: 13px;
+            line-height: 1.65;
+            color: var(--muted);
+            margin-bottom: 24px;
+        }
+
+        .cmd-box {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            background: var(--bg-code);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            border-radius: 10px;
+            padding: 12px 14px;
+            margin-bottom: 22px;
+            text-align: left;
+            font-size: 12px;
+        }
+
+        .cmd-box code {
+            color: var(--accent);
+            font-family: var(--font-mono);
+            user-select: all;
+        }
+
+        .copy-btn {
+            background: rgba(0, 242, 254, 0.1);
+            border: 1px solid rgba(0, 242, 254, 0.3);
+            color: var(--accent);
+            font-family: var(--font-mono);
+            font-size: 11px;
+            padding: 5px 10px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: all 0.2s;
+            white-space: nowrap;
+        }
+
+        .copy-btn:hover {
+            background: rgba(0, 242, 254, 0.2);
+        }
+
+        .actions {
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, var(--accent), var(--accent-2));
+            color: #05070c;
+            border: none;
+            border-radius: 10px;
+            padding: 11px 22px;
+            font-family: var(--font-mono);
+            font-size: 12.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: transform 0.15s, box-shadow 0.2s;
+            box-shadow: 0 6px 24px rgba(0, 242, 254, 0.25);
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-1px);
+            box-shadow: 0 10px 28px rgba(0, 242, 254, 0.35);
+        }
+
+        .btn-primary:active {
+            transform: translateY(0);
+        }
+
+        .status-line {
+            margin-top: 20px;
+            padding-top: 16px;
+            border-top: 1px solid rgba(255, 255, 255, 0.07);
+            font-size: 11.5px;
+            color: var(--muted);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+        }
+
+        .status-line span strong {
+            color: var(--text);
+        }
+    </style>
+</head>
+<body>
+    <main class="card">
+        <div class="pulse-wrap">
+            <div class="pulse-ring"></div>
+            <div class="pulse-ring"></div>
+            <div class="orb">
+                <svg viewBox="0 0 24 24">
+                    <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+                </svg>
+            </div>
+        </div>
+
+        <div class="badge" id="statusBadge">
+            <span class="dot"></span>
+            <span id="badgeText">Server Offline // Connection Refused</span>
+        </div>
+
+        <h1>AJAX AI is Sleeping</h1>
+        <p class="subtitle">
+            Local FastAPI backend abhi band hai ya unreachable hai. Server start hote hi yeh page automatically wapas connect ho jayega.
+        </p>
+
+        <div class="cmd-box">
+            <code>py main.py</code>
+            <button class="copy-btn" id="copyBtn" onclick="copyCmd()">Copy Command</button>
+        </div>
+
+        <div class="actions">
+            <button class="btn-primary" id="retryBtn" onclick="checkNow()">Retry Connection</button>
+        </div>
+
+        <div class="status-line">
+            <span id="probeStatus">Auto-pinging server...</span>
+            <span>Next check: <strong id="countdown">3s</strong></span>
+        </div>
+    </main>
+
+    <script>
+        let secondsLeft = 3;
+        let attempts = 0;
+        let checking = false;
+
+        async function checkNow() {
+            if (checking) return;
+            checking = true;
+            attempts += 1;
+            const probeEl = document.getElementById('probeStatus');
+            const retryBtn = document.getElementById('retryBtn');
+            probeEl.textContent = `Checking /api/health (attempt #${attempts})...`;
+            retryBtn.disabled = true;
+
+            try {
+                const res = await fetch('/api/health', { cache: 'no-store' });
+                if (res.ok || res.status === 503) {
+                    const badge = document.getElementById('statusBadge');
+                    badge.classList.add('online');
+                    document.getElementById('badgeText').textContent = 'Server Online // Reconnecting';
+                    probeEl.textContent = 'AJAX AI is back online! Reloading...';
+                    setTimeout(() => {
+                        window.location.reload();
+                    }, 500);
+                    return;
+                }
+            } catch (_) {
+                // Still offline
+            }
+
+            probeEl.textContent = `Waiting for server (attempt #${attempts})...`;
+            retryBtn.disabled = false;
+            secondsLeft = 3;
+            checking = false;
+        }
+
+        function copyCmd() {
+            const btn = document.getElementById('copyBtn');
+            navigator.clipboard?.writeText('py main.py').then(() => {
+                btn.textContent = 'Copied!';
+                setTimeout(() => { btn.textContent = 'Copy Command'; }, 1500);
+            });
+        }
+
+        setInterval(() => {
+            if (checking) return;
+            secondsLeft -= 1;
+            if (secondsLeft <= 0) {
+                document.getElementById('countdown').textContent = '0s';
+                checkNow();
+            } else {
+                document.getElementById('countdown').textContent = `${secondsLeft}s`;
+            }
+        }, 1000);
+    </script>
+</body>
+</html>
