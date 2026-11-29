@@ -478,6 +478,8 @@ class RAGStore:
         }
 
     def query(self, search_text: str, top_k: int = 3, user_id: str = SYSTEM_SCOPE, active_source: Optional[str] = None) -> List[Dict[str, Any]]:
+        if active_source == "__none__":
+            return []
         self._ensure_initialized()
         # Exclude common query stop words for cleaner matching
         stopwords = {"tell", "me", "about", "what", "is", "who", "was", "explain", "the", "a", "an", "of", "in", "and", "kya", "hai", "batao", "ke", "bare", "mein", "aur", "ko"}

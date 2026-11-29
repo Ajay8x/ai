@@ -567,6 +567,7 @@
                         <select id="activeDocumentSelect" class="chat-active-doc-select" aria-label="Active RAG document">
                             <option value="">Auto (Latest Doc)</option>
                             <option value="__all__">All My Docs</option>
+                            <option value="__none__">None (No Docs)</option>
                         </select>
                     </div>
                 </div>
@@ -1587,7 +1588,7 @@
             const data = await res.json();
             const docs = Array.isArray(data.documents) ? data.documents : [];
             const prevVal = preferFileName || select.value;
-            select.innerHTML = '<option value="">Auto (Latest Doc)</option><option value="__all__">All My Docs</option>';
+            select.innerHTML = '<option value="">Auto (Latest Doc)</option><option value="__all__">All My Docs</option><option value="__none__">None (No Docs)</option>';
             docs.forEach(doc => {
                 const opt = document.createElement('option');
                 opt.value = doc.file_name;
