@@ -927,6 +927,14 @@ def get_llm_provider() -> BaseLLMProvider:
             model=config.llm.model or "meta-llama/llama-3.3-70b-instruct",
             provider_name="openrouter"
         )
+    # Priority 6: FreeLLMAPI (Local OpenAI-compatible multi-provider proxy on localhost:3001/v1)
+    elif provider_name == "freellmapi":
+        return OpenAICompatibleProvider(
+            api_key=config.llm.freellmapi_api_key or "freellmapi",
+            base_url=config.llm.freellmapi_base_url,
+            model=config.llm.freellmapi_model or "auto",
+            provider_name="freellmapi"
+        )
     # Optional local PyTorch / Transformers provider
     elif provider_name in ["safetensors", "local_hf", "transformers"]:
         base_root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -948,11 +956,26 @@ def get_llm_provider() -> BaseLLMProvider:
         return LocalRuleBasedFallbackProvider()
 
 
+def _get_secondary_freellmapi_provider(primary: BaseLLMProvider) -> Optional[BaseLLMProvider]:
+    """Return FreeLLMAPI as automatic secondary fallback when configured and not already primary."""
+    if getattr(primary, "provider_name", None) == "freellmapi":
+        return None
+    if not config.llm.freellmapi_api_key:
+        return None
+    return OpenAICompatibleProvider(
+        api_key=config.llm.freellmapi_api_key,
+        base_url=config.llm.freellmapi_base_url,
+        model=config.llm.freellmapi_model or "auto",
+        provider_name="freellmapi",
+    )
+
+
 # ----------------- RESILIENT MULTI-TIER CASCADING BRAIN ----------------- #
 class ResilientLLMBrain:
-    """Cascades across primary provider, secondary cloud options, and rich local offline intelligence."""
+    """Cascades across primary provider, secondary FreeLLMAPI proxy, and rich local offline intelligence."""
     def __init__(self):
         self.primary = get_llm_provider()
+        self.secondary = _get_secondary_freellmapi_provider(self.primary)
         self.fallback = LocalRuleBasedFallbackProvider()
         self._primary_disabled = False
         self._last_failure_time = 0.0
@@ -961,6 +984,7 @@ class ResilientLLMBrain:
     def reload(self):
         """Reloads primary provider based on updated runtime configuration."""
         self.primary = get_llm_provider()
+        self.secondary = _get_secondary_freellmapi_provider(self.primary)
         self._primary_disabled = False
         ajax_logger.info("ResilientLLMBrain reloaded with new active provider configuration.")
 
@@ -1017,9 +1041,15 @@ class ResilientLLMBrain:
             try:
                 return self.primary.generate(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
             except Exception as e:
-                error_logger.warning(f"Primary LLM unavailable ({e}). Cascading to local fallback for {int(self._retry_cooldown_seconds)}s.")
+                error_logger.warning(f"Primary LLM unavailable ({e}). Cascading to secondary/local fallback for {int(self._retry_cooldown_seconds)}s.")
                 self._primary_disabled = True
                 self._last_failure_time = now
+
+        if self.secondary is not None:
+            try:
+                return self.secondary.generate(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
+            except Exception as sec_err:
+                error_logger.warning(f"Secondary FreeLLMAPI unavailable ({sec_err}). Cascading to local fallback.")
 
         return self.fallback.generate(messages, tools=tools, temperature=temperature, max_tokens=max_tokens)
 
@@ -1029,7 +1059,7 @@ class ResilientLLMBrain:
         temperature: float = 0.7,
         max_tokens: int = 2048
     ):
-        """Yield real-time text chunks, falling back to simulated smooth token delivery on local engine."""
+        """Yield real-time text chunks, falling back to FreeLLMAPI or local engine."""
         deterministic = self._deterministic_code_response(messages, temperature=temperature, max_tokens=max_tokens)
         if deterministic is not None:
             for part in re.split(r'(\s+)', deterministic.content or ""):
@@ -1049,9 +1079,18 @@ class ResilientLLMBrain:
                         yield chunk
                     return
             except Exception as e:
-                error_logger.warning(f"Streaming failed ({e}), falling back to local engine.")
+                error_logger.warning(f"Streaming failed ({e}), cascading to secondary/local engine.")
                 self._primary_disabled = True
                 self._last_failure_time = now
+
+        if self.secondary is not None:
+            try:
+                if hasattr(self.secondary, "stream_generate"):
+                    for chunk in self.secondary.stream_generate(messages, temperature=temperature, max_tokens=max_tokens):
+                        yield chunk
+                    return
+            except Exception as sec_err:
+                error_logger.warning(f"Secondary FreeLLMAPI streaming failed ({sec_err}), falling back to local engine.")
 
         # Fallback local generation with smooth tokenization
         resp = self.fallback.generate(messages, temperature=temperature, max_tokens=max_tokens)
@@ -1066,6 +1105,7 @@ class ResilientLLMBrain:
         return {
             "primary_provider": getattr(self.primary, "provider_name", type(self.primary).__name__),
             "primary_model": getattr(self.primary, "model", "default"),
+            "secondary_provider": getattr(self.secondary, "provider_name", None) if self.secondary else None,
             "primary_active": not self._primary_disabled,
             "fallback_active": self._primary_disabled,
             "retry_cooldown_seconds": self._retry_cooldown_seconds

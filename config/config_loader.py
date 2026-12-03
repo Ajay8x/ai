@@ -72,6 +72,9 @@ class LLMConfig:
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-3.5-flash-lite").strip() or "gemini-3.5-flash-lite"
     deepseek_api_key: str = os.getenv("DEEPSEEK_API_KEY", "")
     openrouter_api_key: str = os.getenv("OPENROUTER_API_KEY", "")
+    freellmapi_base_url: str = os.getenv("FREELLMAPI_BASE_URL", "http://localhost:3001/v1").strip() or "http://localhost:3001/v1"
+    freellmapi_api_key: str = os.getenv("FREELLMAPI_API_KEY", "").strip()
+    freellmapi_model: str = os.getenv("FREELLMAPI_MODEL", "auto").strip() or "auto"
     local_model_path: str = os.getenv("LOCAL_MODEL_PATH", "")
     thinking_mode: bool = os.getenv("LLM_THINKING_MODE", "false").lower() == "true"
 
