@@ -888,6 +888,14 @@ def get_llm_provider() -> BaseLLMProvider:
 
     if provider_name in {"ajax_local", "local_fallback", "offline", "native", "custom"}:
         return LocalRuleBasedFallbackProvider()
+
+    if provider_name == "freellmapi":
+        return OpenAICompatibleProvider(
+            api_key=config.llm.freellmapi_api_key or "freellmapi",
+            base_url=config.llm.freellmapi_base_url,
+            model=config.llm.freellmapi_model or "auto",
+            provider_name="freellmapi"
+        )
     
     # Priority 1: Google Gemini (Free & Ultra-Fast)
     if (provider_name in ["gemini", "google"] or config.llm.gemini_api_key) and config.llm.gemini_api_key:
@@ -926,14 +934,6 @@ def get_llm_provider() -> BaseLLMProvider:
             base_url="https://openrouter.ai/api/v1",
             model=config.llm.model or "meta-llama/llama-3.3-70b-instruct",
             provider_name="openrouter"
-        )
-    # Priority 6: FreeLLMAPI (Local OpenAI-compatible multi-provider proxy on localhost:3001/v1)
-    elif provider_name == "freellmapi":
-        return OpenAICompatibleProvider(
-            api_key=config.llm.freellmapi_api_key or "freellmapi",
-            base_url=config.llm.freellmapi_base_url,
-            model=config.llm.freellmapi_model or "auto",
-            provider_name="freellmapi"
         )
     # Optional local PyTorch / Transformers provider
     elif provider_name in ["safetensors", "local_hf", "transformers"]:
