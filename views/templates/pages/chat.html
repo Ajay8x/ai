@@ -479,9 +479,13 @@
                 <span style="font-size:13px; font-weight:700; color:var(--text-main);"><i class="fa-solid fa-bolt" style="color:var(--accent-cyan); margin-right:6px;"></i>Session:</span>
                 <span class="chat-session-badge" id="chatActiveSessionId">conv_live</span>
             </div>
-            <div class="chat-model-control" title="Active generative model">
+            <div class="chat-model-control" title="Active generative model (Admins can switch live)">
                 <span class="chat-model-label"><i class="fa-solid fa-microchip"></i> Chat model</span>
-                <span class="chat-model-fixed">Gemini 2.5 Flash · RAG</span>
+                <select id="chatProviderSelect" class="chat-active-doc-select" onchange="switchChatProvider(this.value)" aria-label="Active Chat LLM Provider" style="font-weight:600; padding:2px 6px;">
+                    <option value="gemini">Google Gemini (Default)</option>
+                    <option value="freellmapi">FreeLLMAPI (:3001/v1)</option>
+                    <option value="ajax_local">AJAX Local Fallback</option>
+                </select>
                 <span id="chatModelStatus" class="chat-model-status">Router ON</span>
             </div>
             <div class="chat-header-actions">
@@ -1654,10 +1658,89 @@
         resizer.addEventListener('mousedown', onMouseDown);
     }
 
+    let chatIsAdmin = false;
+
+    async function syncChatModelSelector() {
+        const select = document.getElementById('chatProviderSelect');
+        const statusEl = document.getElementById('chatModelStatus');
+        if (!select) return;
+        try {
+            const [meRes, setRes] = await Promise.all([
+                fetch('/api/auth/me', { credentials: 'same-origin' }),
+                fetch('/api/settings', { credentials: 'same-origin' })
+            ]);
+            const meData = meRes.ok ? await meRes.json() : null;
+            chatIsAdmin = Boolean(meData && meData.authenticated && meData.user && meData.user.role === 'admin');
+            select.disabled = !chatIsAdmin;
+            if (!chatIsAdmin) {
+                select.title = 'Administrator access required to switch chat model';
+            }
+
+            if (setRes.ok) {
+                const sData = await setRes.json();
+                if (sData && sData.llm) {
+                    const prov = sData.llm.provider || 'gemini';
+                    if (Array.from(select.options).some(o => o.value === prov)) {
+                        select.value = prov;
+                    }
+                    if (statusEl) {
+                        const sec = sData.llm.brain_status && sData.llm.brain_status.secondary_provider;
+                        statusEl.textContent = sec ? `Router ON + ${sec}` : 'Router ON';
+                    }
+                }
+            }
+        } catch (_) {}
+    }
+
+    async function switchChatProvider(provider) {
+        if (!chatIsAdmin) {
+            if (window.showToast) window.showToast('Only admins can switch the active chat model.', 'warning');
+            return;
+        }
+        const statusEl = document.getElementById('chatModelStatus');
+        const defaultModels = {
+            gemini: 'gemini-3.5-flash-lite',
+            freellmapi: 'auto',
+            ajax_local: 'ajax-native-merged-intents'
+        };
+        if (statusEl) {
+            statusEl.textContent = 'Switching...';
+            statusEl.className = 'chat-model-status loading';
+        }
+        try {
+            const res = await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    llm_provider: provider,
+                    llm_model: defaultModels[provider] || 'auto'
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) {
+                throw new Error(data.detail || `HTTP ${res.status}`);
+            }
+            if (window.showToast) window.showToast(`Chat model switched to: ${provider}`, 'success');
+            if (statusEl) {
+                statusEl.className = 'chat-model-status';
+                await syncChatModelSelector();
+            }
+        } catch (err) {
+            if (statusEl) {
+                statusEl.textContent = 'Error';
+                statusEl.className = 'chat-model-status error';
+            }
+            if (window.showToast) window.showToast(`Could not switch model: ${err.message}`, 'error');
+            await syncChatModelSelector();
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         initDrawerResizer();
         loadSessions();
         loadUserDocuments();
+        syncChatModelSelector();
         updateSessionBadge();
         const welcomeEl = document.getElementById('welcomeTime');
         if (welcomeEl) welcomeEl.textContent = formatCurrentTime();
