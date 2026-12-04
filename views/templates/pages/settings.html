@@ -25,15 +25,31 @@
         <div class="form-group">
             <label class="form-label" for="settingLlmProvider">Primary LLM Provider</label>
             <select class="form-select" id="settingLlmProvider" onchange="onLlmProviderChange(this.value)">
-                <option value="gemini">Google Gemini (Cloud RAG Engine)</option>
+                <option value="gemini">Google Gemini (Default Cloud RAG Engine)</option>
+                <option value="freellmapi">FreeLLMAPI (Local Proxy :3001/v1)</option>
                 <option value="ajax_local">AJAX Native Engine (Local Fallback)</option>
             </select>
-            <span style="font-size:11px; color:var(--text-dim);">Uses Google Gemini for grounded RAG & chat answers with local fallback.</span>
+            <span style="font-size:11px; color:var(--text-dim);">Default is Google Gemini; FreeLLMAPI acts as automatic fallback when its API key is configured.</span>
         </div>
 
         <div class="form-group">
             <label class="form-label" for="settingLlmModel">Active Model Name</label>
-            <input type="text" class="form-input" id="settingLlmModel" placeholder="e.g. gemini-2.5-flash-lite or ajax-native-merged-intents">
+            <input type="text" class="form-input" id="settingLlmModel" placeholder="e.g. gemini-3.5-flash-lite, auto, or ajax-native-merged-intents">
+        </div>
+
+        <div style="margin:12px 0; padding:12px 14px; border-radius:var(--radius-sm); border:1px solid var(--border-subtle); background:rgba(56,189,248,0.05);">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
+                <span style="font-size:12.5px; font-weight:700; color:var(--text-main);"><i class="fa-solid fa-plug" style="color:var(--accent-cyan);"></i> FreeLLMAPI Connection (Fallback / Proxy)</span>
+                <span id="freeLlmStatusPill" style="font-size:11px; font-weight:600; padding:2px 8px; border-radius:999px; background:rgba(245,158,11,0.15); color:var(--accent-amber);">API Key Needed</span>
+            </div>
+            <div class="form-group" style="margin-bottom:8px;">
+                <label class="form-label" for="settingFreeLlmUrl" style="font-size:11.5px;">FreeLLMAPI Base URL</label>
+                <input type="text" class="form-input" id="settingFreeLlmUrl" placeholder="http://localhost:3001/v1">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="settingFreeLlmKey" style="font-size:11.5px;">FreeLLMAPI Unified API Key (from http://localhost:5173)</label>
+                <input type="password" class="form-input" id="settingFreeLlmKey" placeholder="Paste Unified API Key from FreeLLMAPI dashboard" autocomplete="off">
+            </div>
         </div>
 
         <div class="form-group" style="display:none;">
@@ -210,7 +226,7 @@
     let settingsIsAdmin = false;
     const globalSettingsFieldIds = [
         'settingLlmProvider', 'settingLlmModel', 'settingLlmModelPath', 'settingLlmTemp', 'settingLlmTokens',
-        'settingNeuralBackend', 'settingOnnxModelPath'
+        'settingFreeLlmUrl', 'settingFreeLlmKey', 'settingNeuralBackend', 'settingOnnxModelPath'
     ];
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -263,9 +279,25 @@
                 document.getElementById('tempLabel').textContent = data.llm.temperature ?? 0.7;
                 document.getElementById('settingLlmTokens').value = data.llm.max_tokens ?? 2048;
                 document.getElementById('settingThinkingMode').checked = data.llm.thinking_mode === true;
+                document.getElementById('settingFreeLlmUrl').value = data.llm.freellmapi_base_url || 'http://localhost:3001/v1';
+                const keyInput = document.getElementById('settingFreeLlmKey');
+                const pill = document.getElementById('freeLlmStatusPill');
+                if (keyInput) {
+                    keyInput.value = '';
+                    keyInput.placeholder = data.llm.freellmapi_configured
+                        ? 'Configured ✓ (leave blank to keep existing key)'
+                        : 'Paste Unified API Key from http://localhost:5173';
+                }
+                if (pill) {
+                    const ready = Boolean(data.llm.freellmapi_configured);
+                    pill.textContent = ready ? 'Ready ✓' : 'API Key Needed';
+                    pill.style.color = ready ? 'var(--accent-emerald)' : 'var(--accent-amber)';
+                    pill.style.background = ready ? 'rgba(16,185,129,0.15)' : 'rgba(245,158,11,0.15)';
+                }
 
                 if (data.llm.brain_status) {
-                    const statusText = data.llm.brain_status.primary_active ? 'Online' : 'Fallback Active';
+                    const sec = data.llm.brain_status.secondary_provider ? ` + ${data.llm.brain_status.secondary_provider}` : '';
+                    const statusText = (data.llm.brain_status.primary_active ? 'Online' : 'Fallback Active') + sec;
                     document.getElementById('llmStatusBadge').textContent = statusText;
                     document.getElementById('llmStatusBadge').style.color = data.llm.brain_status.primary_active ? 'var(--accent-emerald)' : 'var(--accent-amber)';
                 }
@@ -294,6 +326,7 @@
         const modelInput = document.getElementById('settingLlmModel');
         const defaultModels = {
             'gemini': 'gemini-3.5-flash-lite',
+            'freellmapi': 'auto',
             'ajax_local': 'ajax-native-merged-intents'
         };
         if (defaultModels[provider]) {
@@ -313,9 +346,14 @@
             llm_model_path: document.getElementById('settingLlmModelPath').value,
             llm_temperature: parseFloat(document.getElementById('settingLlmTemp').value),
             llm_max_tokens: parseInt(document.getElementById('settingLlmTokens').value),
+            freellmapi_base_url: document.getElementById('settingFreeLlmUrl').value.trim(),
             neural_backend: document.getElementById('settingNeuralBackend').value,
             onnx_model_path: document.getElementById('settingOnnxModelPath').value
         };
+        const freeKey = document.getElementById('settingFreeLlmKey').value.trim();
+        if (freeKey) {
+            payload.freellmapi_api_key = freeKey;
+        }
 
         try {
             const res = await fetch('/api/settings', {

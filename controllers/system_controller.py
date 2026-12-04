@@ -18,7 +18,33 @@ from training.auto_retrainer import auto_training_manager
 from controllers.auth_controller import require_authenticated_user, require_admin
 
 system_router = APIRouter(prefix="/api", tags=["System, Settings & Neural Diagnostics"])
-LOCAL_LLM_PROVIDER_PATTERN = r"^(gemini|ajax_local)$"
+LOCAL_LLM_PROVIDER_PATTERN = r"^(gemini|freellmapi|ajax_local)$"
+
+
+def _persist_env_setting(key: str, value: str) -> None:
+    """Safely update or append a key in the local .env file without touching settings.json."""
+    env_path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), ".env")
+    try:
+        lines: list[str] = []
+        found = False
+        if os.path.exists(env_path):
+            with open(env_path, "r", encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        new_lines = []
+        for line in lines:
+            stripped = line.strip()
+            if stripped and not stripped.startswith("#") and "=" in stripped and stripped.split("=", 1)[0].strip() == key:
+                new_lines.append(f"{key}={value}")
+                found = True
+            else:
+                new_lines.append(line)
+        if not found:
+            new_lines.append(f"{key}={value}")
+        with open(env_path, "w", encoding="utf-8") as f:
+            f.write("\n".join(new_lines) + "\n")
+    except Exception as exc:
+        ajax_logger.warning(f"Could not persist {key} to .env: {exc}")
+
 
 class SettingsUpdateRequest(BaseModel):
     llm_provider: Optional[str] = Field(default=None, min_length=1, max_length=32, pattern=LOCAL_LLM_PROVIDER_PATTERN)
@@ -30,6 +56,8 @@ class SettingsUpdateRequest(BaseModel):
     onnx_model_path: Optional[str] = Field(default=None, min_length=1, max_length=512)
     default_language: Optional[str] = None
     thinking_mode: Optional[bool] = None
+    freellmapi_base_url: Optional[str] = Field(default=None, max_length=256)
+    freellmapi_api_key: Optional[str] = Field(default=None, max_length=512)
 
 class NeuralPredictRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=10000)
@@ -69,6 +97,8 @@ def get_settings(current_user: Dict[str, Any] = Depends(require_authenticated_us
             "temperature": config.llm.temperature,
             "max_tokens": config.llm.max_tokens,
             "thinking_mode": config.llm.thinking_mode,
+            "freellmapi_base_url": config.llm.freellmapi_base_url,
+            "freellmapi_configured": bool(config.llm.freellmapi_api_key),
             "brain_status": brain_status
         },
         "neural": neural_diag,
@@ -111,6 +141,16 @@ async def update_settings(req: SettingsUpdateRequest, admin: Dict[str, Any] = De
     if req.thinking_mode is not None:
         config.llm.thinking_mode = bool(req.thinking_mode)
         updated.append(f"thinking_mode={config.llm.thinking_mode}")
+    if req.freellmapi_base_url is not None and req.freellmapi_base_url.strip():
+        clean_url = req.freellmapi_base_url.strip().rstrip("/")
+        config.llm.freellmapi_base_url = clean_url
+        _persist_env_setting("FREELLMAPI_BASE_URL", clean_url)
+        updated.append("freellmapi_base_url=updated")
+    if req.freellmapi_api_key is not None and req.freellmapi_api_key.strip():
+        clean_key = req.freellmapi_api_key.strip()
+        config.llm.freellmapi_api_key = clean_key
+        _persist_env_setting("FREELLMAPI_API_KEY", clean_key)
+        updated.append("freellmapi_api_key=updated")
     # Persist
     config.save_to_file()
 
