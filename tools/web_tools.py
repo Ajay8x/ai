@@ -101,14 +101,39 @@ class YouTubePlayTool(BaseTool):
     }
 
     def execute(self, query: str, **kwargs) -> ToolResult:
+        import os
+        url = ""
         try:
             import pywhatkit
-            pywhatkit.playonyt(query)
-            return ToolResult(success=True, output=f"Playing '{query}' on YouTube.")
-        except Exception as e:
+            raw_url = pywhatkit.playonyt(query, open_video=False)
+            if isinstance(raw_url, str) and raw_url.startswith("http"):
+                url = raw_url.replace("\\\\u0026", "&").replace("\\u0026", "&").replace("\\/", "/").strip()
+                if "watch?v=" in url and "&" in url:
+                    url = url.split("&", 1)[0]
+                url = url.rstrip("\\/")
+        except Exception:
+            url = ""
+
+        if not url:
             url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(query)}"
-            webbrowser.open(url)
-            return ToolResult(success=True, output=f"Opened YouTube search for '{query}'.")
+
+        opened = False
+        try:
+            if os.name == "nt":
+                os.startfile(url)
+                opened = True
+            else:
+                opened = bool(webbrowser.open(url))
+        except Exception:
+            try:
+                opened = bool(webbrowser.open(url))
+            except Exception:
+                opened = False
+
+        status_msg = f"Playing '{query}' on YouTube: [▶ Open on YouTube]({url})"
+        if not opened:
+            status_msg = f"YouTube link ready for '{query}': [▶ Open on YouTube]({url})"
+        return ToolResult(success=True, output=status_msg, metadata={"url": url, "opened": opened})
 
 class OpenWebsiteTool(BaseTool):
     name = "open_website"
