@@ -316,6 +316,15 @@
     window._ttsManualCancel = false;
     window._ttsSessionId = 0;
 
+    function notifyTtsState(speaking) {
+        try {
+            document.querySelectorAll('.ajax-stop-voice-btn').forEach(btn => {
+                btn.style.display = speaking ? 'inline-flex' : 'none';
+            });
+            window.dispatchEvent(new CustomEvent('ajax-tts-state', { detail: { speaking: Boolean(speaking) } }));
+        } catch (_) {}
+    }
+
     function splitSpeechChunks(text, maxChunkLen = 240) {
         const capped = text.length > 1800 ? text.substring(0, 1800) + '...' : text;
         const sentences = capped.match(/[^.!?।]+[.!?।]*\s*/g) || [capped];
@@ -346,6 +355,7 @@
         const invokeOnEnd = () => {
             if (endInvoked) return;
             endInvoked = true;
+            notifyTtsState(false);
             if (typeof onEndCallback === 'function') {
                 try { onEndCallback(); } catch (cbErr) { console.warn('[TTS] onEnd callback error:', cbErr); }
             }
@@ -464,6 +474,7 @@
 
                 utterance.onstart = () => {
                     chunkStarted = true;
+                    notifyTtsState(true);
                     if (idx === 0) {
                         console.log('[TTS] Speaking initiated via voice:', chosenVoice ? chosenVoice.name : 'default');
                     }
@@ -533,6 +544,7 @@
     window.stopSpeech = function() {
         window._ttsManualCancel = true;
         window._ttsSessionId++;
+        notifyTtsState(false);
         if ('speechSynthesis' in window) {
             try {
                 if (window._ttsResumeTimer) clearInterval(window._ttsResumeTimer);
