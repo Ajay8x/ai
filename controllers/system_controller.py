@@ -261,6 +261,52 @@ async def download_generated_document(filename: str, current_user: Dict[str, Any
         raise HTTPException(status_code=404, detail="Generated document not found.")
     return FileResponse(path=str(target), filename=safe_name, media_type="application/octet-stream")
 
+
+@system_router.post("/code/run")
+async def run_python_code_endpoint(payload: Dict[str, Any], current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Run Python code either in strict SandboxPython mode (sandbox=True) or unrestricted local mode (sandbox=False)."""
+    import subprocess
+    import sys
+    import time
+
+    code = str((payload or {}).get("code") or "")
+    use_sandbox = bool((payload or {}).get("sandbox", True))
+    stdin_data = str((payload or {}).get("stdin") or "\n\n\n\n\n")
+    if not code.strip():
+        raise HTTPException(status_code=400, detail="Code is required.")
+
+    if use_sandbox:
+        from tools.registry import registry
+        res = registry.execute_tool("run_sandboxed_python", parameters={"code": code}, user_id=current_user.get("id"))
+        return {
+            "status": "passed" if res.success else "failed",
+            "stdout": res.output or "",
+            "error": res.error or "",
+            "sandbox": True,
+        }
+
+    start = time.time()
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-c", code],
+            input=stdin_data,
+            capture_output=True,
+            text=True,
+            timeout=10,
+        )
+        duration_ms = round((time.time() - start) * 1000, 1)
+        return {
+            "status": "passed" if proc.returncode == 0 else "failed",
+            "stdout": (proc.stdout or "").strip(),
+            "stderr": (proc.stderr or "").strip(),
+            "duration_ms": duration_ms,
+            "sandbox": False,
+        }
+    except subprocess.TimeoutExpired:
+        return {"status": "failed", "stdout": "", "error": "Execution timed out (10s limit).", "sandbox": False}
+    except Exception as exc:
+        return {"status": "failed", "stdout": "", "error": str(exc), "sandbox": False}
+
 # ----------------- NEURAL LIVE PLAYGROUND & PREDICTION ----------------- #
 @system_router.post("/neural/predict")
 async def predict_neural_intent(req: NeuralPredictRequest, current_user: Dict[str, Any] = Depends(require_authenticated_user)):

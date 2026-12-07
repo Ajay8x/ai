@@ -490,6 +490,9 @@
                 <span id="chatModelStatus" class="chat-model-status">Router ON</span>
             </div>
             <div class="chat-header-actions">
+                <button type="button" class="chat-action-btn" id="chatSandboxToggleBtn" onclick="toggleChatSandbox()" title="Toggle Python Sandbox ON/OFF (Turn OFF for scripts using input() or GUI)">
+                    <i class="fa-solid fa-shield-halved" style="color:var(--accent-emerald);"></i><span id="chatSandboxLabel">Sandbox: ON</span>
+                </button>
                 <button class="chat-action-btn" onclick="clearCurrentChat()" title="Clear this chat feed">
                     <i class="fa-solid fa-trash-can"></i><span>Clear</span>
                 </button>
@@ -1231,6 +1234,31 @@
         });
     }
 
+    function isChatSandboxEnabled() {
+        return localStorage.getItem('ajax_sandbox_enabled') !== 'false';
+    }
+
+    function syncChatSandboxUI() {
+        const enabled = isChatSandboxEnabled();
+        const btn = document.getElementById('chatSandboxToggleBtn');
+        const label = document.getElementById('chatSandboxLabel');
+        if (label) label.textContent = enabled ? 'Sandbox: ON' : 'Sandbox: OFF';
+        if (btn) {
+            const icon = btn.querySelector('i');
+            if (icon) icon.style.color = enabled ? 'var(--accent-emerald)' : 'var(--accent-amber)';
+            btn.style.borderColor = enabled ? '' : 'rgba(245, 158, 11, 0.45)';
+        }
+    }
+
+    function toggleChatSandbox() {
+        const next = !isChatSandboxEnabled();
+        localStorage.setItem('ajax_sandbox_enabled', String(next));
+        syncChatSandboxUI();
+        if (window.showToast) {
+            window.showToast(next ? 'Sandbox ON (Safe mode)' : 'Sandbox OFF (Unrestricted Python — input() enabled)', next ? 'success' : 'warning');
+        }
+    }
+
     async function runCodeBlock(button, codeEl) {
         if (!button || !codeEl) return;
         const pre = codeEl.closest('pre');
@@ -1238,25 +1266,35 @@
         if (oldOutput) oldOutput.remove();
         button.disabled = true;
         button.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Running';
+        const sandboxOn = isChatSandboxEnabled();
         try {
             let result = null;
-            try {
-                const response = await fetch(CODE_RUNNER_URL, {
+            if (sandboxOn) {
+                try {
+                    const response = await fetch(CODE_RUNNER_URL, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ code: codeEl.textContent || '', language: 'python', timeout_seconds: 10 })
+                    });
+                    const body = await response.json().catch(() => ({}));
+                    if (!response.ok) throw new Error(body.detail || `Runner returned HTTP ${response.status}`);
+                    result = body;
+                } catch (_) {
+                    result = null;
+                }
+            }
+            if (!result) {
+                const token = localStorage.getItem('ajax_session_token') || localStorage.getItem('ajax_token');
+                const headers = { 'Content-Type': 'application/json' };
+                if (token) headers['Authorization'] = 'Bearer ' + token;
+                const apiRes = await fetch('/api/code/run', {
                     method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ code: codeEl.textContent || '', language: 'python', timeout_seconds: 10 })
+                    headers,
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ code: codeEl.textContent || '', sandbox: sandboxOn })
                 });
-                const body = await response.json().catch(() => ({}));
-                if (!response.ok) throw new Error(body.detail || `Runner returned HTTP ${response.status}`);
-                result = body;
-            } catch (runnerErr) {
-                // Fallback to built-in SandboxPython tool on port 8000 if port 8001 runner is offline
-                const sbRes = await window.ajaxClient.executeTool('run_sandboxed_python', { code: codeEl.textContent || '' });
-                result = {
-                    status: sbRes && sbRes.success ? 'passed' : 'failed',
-                    stdout: sbRes && sbRes.output ? sbRes.output : '',
-                    error: sbRes && sbRes.error ? sbRes.error : ''
-                };
+                result = await apiRes.json().catch(() => ({}));
+                if (!apiRes.ok) throw new Error(result.detail || `HTTP ${apiRes.status}`);
             }
             const output = document.createElement('pre');
             output.className = `code-run-output ${result.status || 'failed'}`;
@@ -1786,6 +1824,7 @@
         loadSessions();
         loadUserDocuments();
         syncChatModelSelector();
+        syncChatSandboxUI();
         updateSessionBadge();
         const welcomeEl = document.getElementById('welcomeTime');
         if (welcomeEl) welcomeEl.textContent = formatCurrentTime();
