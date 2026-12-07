@@ -61,6 +61,10 @@ data/screenshots/
 data/vector_store/
 data/query.txt
 data/uploads/
+data/generated_docs/
+data/backups/
+data/sandbox/
+data/calendar_events.json
 data/auto_training_state.json
 query.txt
 memory.txt
