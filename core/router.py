@@ -197,7 +197,15 @@ def _maybe_auto_create_document(
     ql = q.lower()
     if any(w in ql for w in ("python code", "code for", "program", "script", "how to", "explain", "tutorial")):
         return None
-    if not re.search(r"\b(create|generate|make|build|export|banao|bana\s*do)\b", ql):
+    has_action = bool(re.search(
+        r"\b(create|generate|make|build|export|convert|give|send|download|write|banao|bana\s*do|de\s*do|chahiye)\b",
+        ql,
+    ))
+    has_prep_fmt = bool(re.search(
+        r"\b(?:in|as|to|into|me|for)\s+(pdf|docx|word|xlsx|excel|pptx|powerpoint|csv|json|html|markdown|md|txt)\b",
+        ql,
+    ))
+    if not (has_action or has_prep_fmt):
         return None
     fmt_match = re.search(r"\b(pdf|docx|word|xlsx|excel|pptx|powerpoint|csv|json|html|markdown|md|txt)\b", ql)
     if not fmt_match:

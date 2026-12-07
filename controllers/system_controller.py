@@ -4,7 +4,7 @@ AJAX AI - MVC Controller: System Diagnostics, Health Checks, Settings & Neural T
 
 import os
 from typing import Dict, Any, Optional
-from fastapi import APIRouter, Body, Depends
+from fastapi import APIRouter, Body, Depends, HTTPException
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
