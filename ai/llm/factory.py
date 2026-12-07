@@ -890,10 +890,13 @@ def get_llm_provider() -> BaseLLMProvider:
         return LocalRuleBasedFallbackProvider()
 
     if provider_name == "freellmapi":
+        chosen_model = config.llm.freellmapi_model or "auto"
+        if config.llm.model and config.llm.model not in {"ajax-native-merged-intents", "gemini-3.5-flash-lite"}:
+            chosen_model = config.llm.model
         return OpenAICompatibleProvider(
             api_key=config.llm.freellmapi_api_key or "freellmapi",
             base_url=config.llm.freellmapi_base_url,
-            model=config.llm.freellmapi_model or "auto",
+            model=chosen_model,
             provider_name="freellmapi"
         )
 

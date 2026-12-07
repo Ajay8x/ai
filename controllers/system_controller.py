@@ -58,6 +58,7 @@ class SettingsUpdateRequest(BaseModel):
     thinking_mode: Optional[bool] = None
     freellmapi_base_url: Optional[str] = Field(default=None, max_length=256)
     freellmapi_api_key: Optional[str] = Field(default=None, max_length=512)
+    freellmapi_model: Optional[str] = Field(default=None, max_length=256)
 
 class NeuralPredictRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=10000)
@@ -98,6 +99,7 @@ def get_settings(current_user: Dict[str, Any] = Depends(require_authenticated_us
             "max_tokens": config.llm.max_tokens,
             "thinking_mode": config.llm.thinking_mode,
             "freellmapi_base_url": config.llm.freellmapi_base_url,
+            "freellmapi_model": config.llm.freellmapi_model,
             "freellmapi_configured": bool(config.llm.freellmapi_api_key),
             "brain_status": brain_status
         },
@@ -151,6 +153,18 @@ async def update_settings(req: SettingsUpdateRequest, admin: Dict[str, Any] = De
         config.llm.freellmapi_api_key = clean_key
         _persist_env_setting("FREELLMAPI_API_KEY", clean_key)
         updated.append("freellmapi_api_key=updated")
+    if req.freellmapi_model is not None and req.freellmapi_model.strip():
+        clean_fmodel = req.freellmapi_model.strip()
+        config.llm.freellmapi_model = clean_fmodel
+        _persist_env_setting("FREELLMAPI_MODEL", clean_fmodel)
+        if config.llm.provider == "freellmapi":
+            config.llm.model = clean_fmodel
+        updated.append(f"freellmapi_model={clean_fmodel}")
+    elif config.llm.provider == "freellmapi" and req.llm_model is not None and req.llm_model.strip():
+        clean_fmodel = req.llm_model.strip()
+        config.llm.freellmapi_model = clean_fmodel
+        _persist_env_setting("FREELLMAPI_MODEL", clean_fmodel)
+        updated.append(f"freellmapi_model={clean_fmodel}")
     # Persist
     config.save_to_file()
 
@@ -162,6 +176,25 @@ async def update_settings(req: SettingsUpdateRequest, admin: Dict[str, Any] = De
 
     ajax_logger.info(f"Updated settings: {', '.join(updated)}")
     return {"success": True, "updated": updated, "active_provider": config.llm.provider, "active_model": config.llm.model}
+
+
+@system_router.get("/freellmapi/models")
+def list_freellmapi_models(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Fetch live model IDs from the configured FreeLLMAPI proxy so users can pick any model."""
+    import requests
+    base_url = (config.llm.freellmapi_base_url or "http://localhost:3001/v1").rstrip("/")
+    api_key = config.llm.freellmapi_api_key or ""
+    if not api_key:
+        return {"models": ["auto"], "live": False, "detail": "Set FreeLLMAPI API Key first to load live models."}
+    try:
+        resp = requests.get(f"{base_url}/models", headers={"Authorization": f"Bearer {api_key}"}, timeout=5)
+        if resp.status_code != 200:
+            return {"models": ["auto"], "live": False, "detail": f"HTTP {resp.status_code}"}
+        data = resp.json()
+        ids = ["auto"] + sorted({str(m.get("id")) for m in data.get("data", []) if m.get("id")})
+        return {"models": ids, "live": True, "count": len(ids)}
+    except Exception as exc:
+        return {"models": ["auto"], "live": False, "detail": str(exc)}
 
 # ----------------- NEURAL LIVE PLAYGROUND & PREDICTION ----------------- #
 @system_router.post("/neural/predict")

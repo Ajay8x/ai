@@ -47,9 +47,25 @@
                 <label class="form-label" for="settingFreeLlmUrl" style="font-size:11.5px;">FreeLLMAPI Base URL</label>
                 <input type="text" class="form-input" id="settingFreeLlmUrl" placeholder="http://localhost:3001/v1">
             </div>
-            <div class="form-group" style="margin-bottom:0;">
+            <div class="form-group" style="margin-bottom:8px;">
                 <label class="form-label" for="settingFreeLlmKey" style="font-size:11.5px;">FreeLLMAPI Unified API Key (from http://localhost:5173)</label>
                 <input type="password" class="form-input" id="settingFreeLlmKey" placeholder="Paste Unified API Key from FreeLLMAPI dashboard" autocomplete="off">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                    <label class="form-label" for="settingFreeLlmModel" style="font-size:11.5px; margin:0;">FreeLLMAPI Model (Select or Type Custom)</label>
+                    <button type="button" class="btn-secondary" onclick="fetchFreeLlmModels()" style="padding:2px 8px; font-size:11px;">
+                        <i class="fa-solid fa-rotate"></i> Fetch Live Models
+                    </button>
+                </div>
+                <input type="text" class="form-input" id="settingFreeLlmModel" list="freeLlmModelsDatalist" placeholder="auto, gpt-4o, llama-3.3-70b-versatile, deepseek-r1, etc.">
+                <datalist id="freeLlmModelsDatalist">
+                    <option value="auto"></option>
+                    <option value="llama-3.3-70b-versatile"></option>
+                    <option value="deepseek-r1"></option>
+                    <option value="qwen-2.5-coder-32b"></option>
+                    <option value="gpt-4o-mini"></option>
+                </datalist>
             </div>
         </div>
 
@@ -227,7 +243,7 @@
     let settingsIsAdmin = false;
     const globalSettingsFieldIds = [
         'settingLlmProvider', 'settingLlmModel', 'settingLlmModelPath', 'settingLlmTemp', 'settingLlmTokens',
-        'settingFreeLlmUrl', 'settingFreeLlmKey', 'settingNeuralBackend', 'settingOnnxModelPath'
+        'settingFreeLlmUrl', 'settingFreeLlmKey', 'settingFreeLlmModel', 'settingNeuralBackend', 'settingOnnxModelPath'
     ];
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -281,6 +297,8 @@
                 document.getElementById('settingLlmTokens').value = data.llm.max_tokens ?? 2048;
                 document.getElementById('settingThinkingMode').checked = data.llm.thinking_mode === true;
                 document.getElementById('settingFreeLlmUrl').value = data.llm.freellmapi_base_url || 'http://localhost:3001/v1';
+                const freeModelInput = document.getElementById('settingFreeLlmModel');
+                if (freeModelInput) freeModelInput.value = data.llm.freellmapi_model || 'auto';
                 const keyInput = document.getElementById('settingFreeLlmKey');
                 const pill = document.getElementById('freeLlmStatusPill');
                 if (keyInput) {
@@ -349,6 +367,7 @@
             llm_temperature: parseFloat(document.getElementById('settingLlmTemp').value),
             llm_max_tokens: parseInt(document.getElementById('settingLlmTokens').value),
             freellmapi_base_url: document.getElementById('settingFreeLlmUrl').value.trim(),
+            freellmapi_model: (document.getElementById('settingFreeLlmModel')?.value || 'auto').trim(),
             neural_backend: document.getElementById('settingNeuralBackend').value,
             onnx_model_path: document.getElementById('settingOnnxModelPath').value
         };
@@ -356,7 +375,6 @@
         if (freeKey) {
             payload.freellmapi_api_key = freeKey;
         }
-
         try {
             const res = await fetch('/api/settings', {
                 method: 'POST',
@@ -371,6 +389,31 @@
             loadServerSettings();
         } catch (e) {
             window.showToast('Failed to save settings: ' + e.message, 'error');
+        }
+    }
+
+    async function fetchFreeLlmModels() {
+        const list = document.getElementById('freeLlmModelsDatalist');
+        if (!list) return;
+        try {
+            const res = await fetch('/api/freellmapi/models', { credentials: 'same-origin' });
+            const data = await res.json();
+            if (Array.isArray(data.models) && data.models.length) {
+                list.innerHTML = '';
+                data.models.forEach(m => {
+                    const opt = document.createElement('option');
+                    opt.value = m;
+                    list.appendChild(opt);
+                });
+                if (window.showToast) {
+                    window.showToast(
+                        data.live ? `Loaded ${data.models.length} live FreeLLMAPI models!` : (data.detail || 'Using default model list'),
+                        data.live ? 'success' : 'info'
+                    );
+                }
+            }
+        } catch (err) {
+            if (window.showToast) window.showToast('Could not fetch FreeLLMAPI models: ' + err.message, 'error');
         }
     }
 
