@@ -185,7 +185,12 @@ def sanitize_model_output(text: str) -> str:
     return cleaned.strip()
 
 
-def _maybe_auto_create_document(query: str, language: str = "en") -> Optional[Dict[str, Any]]:
+def _maybe_auto_create_document(
+    query: str,
+    language: str = "en",
+    conversation_id: Optional[str] = None,
+    user_id: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """Auto-execute DocumentCreator when the user explicitly asks to create/generate a downloadable document."""
     import re
     q = (query or "").strip()
@@ -205,18 +210,42 @@ def _maybe_auto_create_document(query: str, language: str = "en") -> Optional[Di
     title_match = re.search(r"(?:titled|called|named|on|about)\s+[\"']?([^\"'\n]{2,80})[\"']?", q, re.IGNORECASE)
     title = title_match.group(1).strip() if title_match else f"AJAX {doc_type.upper()} Report"
 
+    # If user says "isi ko pdf banao" / "convert this to pdf" / "above answer", use the last assistant message directly!
+    refers_previous = bool(re.search(
+        r"\b(isi\s*ko|isko|is\s*ko|iska|is\s*answer|this|that|above|previous|last\s*(?:answer|response|message|reply)|upar\s*wala|pehle\s*wala)\b",
+        ql,
+    ))
     body_content = ""
-    try:
-        prompt = (
-            f"Write clean, well-structured plain text content for a {doc_type.upper()} document titled '{title}'. "
-            f"User request: {q}. "
-            + ("Format as comma-separated rows with header on line 1." if doc_type in {"csv", "xlsx"} else "Do not use markdown code fences.")
-        )
-        llm_resp = llm_brain.generate([{"role": "user", "content": prompt}], temperature=0.4, max_tokens=800)
-        body_content = (llm_resp.content or "").strip()
-        body_content = re.sub(r"<think>[\s\S]*?</think>", "", body_content, flags=re.IGNORECASE).strip()
-    except Exception:
-        body_content = ""
+    if refers_previous and conversation_id:
+        try:
+            history = get_conversation_messages(conversation_id, limit=10, user_id=user_id)
+            for msg in reversed(history):
+                if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
+                    prev_text = re.sub(r"<think>[\s\S]*?</think>", "", str(msg.get("content")), flags=re.IGNORECASE).strip()
+                    if prev_text and "Gemini AI is currently unavailable" not in prev_text:
+                        body_content = prev_text
+                        if not title_match:
+                            first_line = next((ln.strip("#* ") for ln in prev_text.splitlines() if ln.strip()), "")
+                            if first_line and len(first_line) <= 70:
+                                title = first_line
+                        break
+        except Exception:
+            pass
+
+    if not body_content:
+        try:
+            prompt = (
+                f"Write clean, well-structured plain text content for a {doc_type.upper()} document titled '{title}'. "
+                f"User request: {q}. "
+                + ("Format as comma-separated rows with header on line 1." if doc_type in {"csv", "xlsx"} else "Do not use markdown code fences.")
+            )
+            llm_resp = llm_brain.generate([{"role": "user", "content": prompt}], temperature=0.4, max_tokens=800)
+            candidate = (llm_resp.content or "").strip()
+            candidate = re.sub(r"<think>[\s\S]*?</think>", "", candidate, flags=re.IGNORECASE).strip()
+            if candidate and "Gemini AI is currently unavailable" not in candidate:
+                body_content = candidate
+        except Exception:
+            body_content = ""
 
     if not body_content:
         body_content = f"{title}\n\nGenerated automatically by AJAX AI for request: {q}"
@@ -348,7 +377,7 @@ class RequestRouter:
         add_training_example(raw_text=query, intent=intent, entities=entities, confidence=confidence, source=modality, user_id=user_id)
 
         # Step 1.5: Auto-run document creation when user explicitly asks to create PDF/DOCX/XLSX/PPTX/etc.
-        auto_doc = _maybe_auto_create_document(query, language=language)
+        auto_doc = _maybe_auto_create_document(query, language=language, conversation_id=conversation_id, user_id=user_id)
         if auto_doc is not None:
             thought = _format_fast_path_thought(query, "CREATE_DOCUMENT", 1.0, tool="create_document", entities={"doc_type": auto_doc["filename"].split(".")[-1]}, language=language)
             resp_text = (thought + auto_doc["text"]) if thought else auto_doc["text"]
@@ -597,7 +626,7 @@ class RequestRouter:
         yield f"data: {json.dumps({'type': 'meta', 'intent': intent, 'confidence': confidence, 'tool': direct_tool})}\n\n"
 
         # Auto-run document creation in stream mode as well
-        auto_doc = _maybe_auto_create_document(query, language=language)
+        auto_doc = _maybe_auto_create_document(query, language=language, conversation_id=conversation_id, user_id=user_id)
         if auto_doc is not None:
             thought = _format_fast_path_thought(query, "CREATE_DOCUMENT", 1.0, tool="create_document", entities={"doc_type": auto_doc["filename"].split(".")[-1]}, language=language)
             full_resp = (thought + auto_doc["text"]) if thought else auto_doc["text"]

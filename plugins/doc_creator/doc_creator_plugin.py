@@ -106,12 +106,20 @@ class CreateDocumentTool(BaseTool):
                 from reportlab.pdfgen import canvas
                 c = canvas.Canvas(out_path, pagesize=letter)
                 _, height = letter
+                # Replace Unicode emojis/circled numbers unsupported by Helvetica with clean ASCII equivalents
+                clean_title = str(title).encode("latin-1", "ignore").decode("latin-1").strip() or "AJAX AI Document"
+                repl = {"•": "-", "—": "-", "–": "-", "①": "1.", "②": "2.", "③": "3.", "④": "4.", "⚡": "*", "🏗️": "", "🔍": "", "💡": ""}
+                safe_body = body_text
+                for k, v in repl.items():
+                    safe_body = safe_body.replace(k, v)
+                safe_body = safe_body.encode("latin-1", "ignore").decode("latin-1")
+
                 y = height - 60
                 c.setFont("Helvetica-Bold", 16)
-                c.drawString(50, y, str(title)[:90])
+                c.drawString(50, y, clean_title[:85])
                 y -= 28
                 c.setFont("Helvetica", 11)
-                for line in body_text.splitlines() or [""]:
+                for line in safe_body.splitlines() or [""]:
                     wrapped = [line[i:i + 90] for i in range(0, max(1, len(line)), 90)]
                     for w in wrapped:
                         if y < 60:
