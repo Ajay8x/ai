@@ -62,7 +62,8 @@
         "hello postgresql check",
         "hello",
         "ram",
-        "mera name kya hai"
+        "mera name kya hai",
+        "kaha ho"
       ],
       "tool": null,
       "response": "Hello! How can I assist you today?"
@@ -689,7 +690,8 @@
         "battery health",
         "battery",
         "cpu batao mera",
-        "what is the current system health and hardware diagnostics?"
+        "what is the current system health and hardware diagnostics?",
+        "cpu load"
       ],
       "tool": "get_system_status"
     },
