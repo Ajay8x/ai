@@ -185,6 +185,62 @@ def sanitize_model_output(text: str) -> str:
     return cleaned.strip()
 
 
+def _maybe_auto_create_document(query: str, language: str = "en") -> Optional[Dict[str, Any]]:
+    """Auto-execute DocumentCreator when the user explicitly asks to create/generate a downloadable document."""
+    import re
+    q = (query or "").strip()
+    ql = q.lower()
+    if any(w in ql for w in ("python code", "code for", "program", "script", "how to", "explain", "tutorial")):
+        return None
+    if not re.search(r"\b(create|generate|make|build|export|banao|bana\s*do)\b", ql):
+        return None
+    fmt_match = re.search(r"\b(pdf|docx|word|xlsx|excel|pptx|powerpoint|csv|json|html|markdown|md|txt)\b", ql)
+    if not fmt_match:
+        return None
+
+    fmt_raw = fmt_match.group(1)
+    fmt_map = {"word": "docx", "excel": "xlsx", "powerpoint": "pptx", "markdown": "md"}
+    doc_type = fmt_map.get(fmt_raw, fmt_raw)
+
+    title_match = re.search(r"(?:titled|called|named|on|about)\s+[\"']?([^\"'\n]{2,80})[\"']?", q, re.IGNORECASE)
+    title = title_match.group(1).strip() if title_match else f"AJAX {doc_type.upper()} Report"
+
+    body_content = ""
+    try:
+        prompt = (
+            f"Write clean, well-structured plain text content for a {doc_type.upper()} document titled '{title}'. "
+            f"User request: {q}. "
+            + ("Format as comma-separated rows with header on line 1." if doc_type in {"csv", "xlsx"} else "Do not use markdown code fences.")
+        )
+        llm_resp = llm_brain.generate([{"role": "user", "content": prompt}], temperature=0.4, max_tokens=800)
+        body_content = (llm_resp.content or "").strip()
+        body_content = re.sub(r"<think>[\s\S]*?</think>", "", body_content, flags=re.IGNORECASE).strip()
+    except Exception:
+        body_content = ""
+
+    if not body_content:
+        body_content = f"{title}\n\nGenerated automatically by AJAX AI for request: {q}"
+
+    if registry.get_tool("create_document") is None:
+        try:
+            import plugins  # noqa: F401
+        except Exception:
+            pass
+    res = registry.execute_tool(
+        "create_document",
+        parameters={"doc_type": doc_type, "title": title, "content": body_content},
+    )
+    if not res.success:
+        return None
+    dl_url = res.metadata.get("download_url", "")
+    fname = res.metadata.get("filename", f"document.{doc_type}")
+    text = (
+        f"Your **{doc_type.upper()}** document **`{fname}`** has been generated automatically!\n\n"
+        f"[⬇ Download {fname}]({dl_url})"
+    )
+    return {"text": text, "tool_result": res.to_dict(), "download_url": dl_url, "filename": fname}
+
+
 def verify_answer_with_gemini(
     query: str,
     draft_answer: str,
@@ -290,6 +346,22 @@ class RequestRouter:
 
         # Save as candidate for continuous learning
         add_training_example(raw_text=query, intent=intent, entities=entities, confidence=confidence, source=modality, user_id=user_id)
+
+        # Step 1.5: Auto-run document creation when user explicitly asks to create PDF/DOCX/XLSX/PPTX/etc.
+        auto_doc = _maybe_auto_create_document(query, language=language)
+        if auto_doc is not None:
+            thought = _format_fast_path_thought(query, "CREATE_DOCUMENT", 1.0, tool="create_document", entities={"doc_type": auto_doc["filename"].split(".")[-1]}, language=language)
+            resp_text = (thought + auto_doc["text"]) if thought else auto_doc["text"]
+            add_message(conversation_id, "assistant", resp_text, user_id=user_id)
+            record_qa_interaction(query, resp_text, "CREATE_DOCUMENT", modality=modality, tool="create_document", user_id=user_id)
+            return {
+                "response": resp_text,
+                "intent": "CREATE_DOCUMENT",
+                "confidence": 1.0,
+                "tool_called": "create_document",
+                "tool_result": auto_doc["tool_result"],
+                "needs_confirmation": False,
+            }
 
         # Step 2: High confidence fast path
         q_low = query.lower()
@@ -523,6 +595,20 @@ class RequestRouter:
 
         # Notify intent metadata
         yield f"data: {json.dumps({'type': 'meta', 'intent': intent, 'confidence': confidence, 'tool': direct_tool})}\n\n"
+
+        # Auto-run document creation in stream mode as well
+        auto_doc = _maybe_auto_create_document(query, language=language)
+        if auto_doc is not None:
+            thought = _format_fast_path_thought(query, "CREATE_DOCUMENT", 1.0, tool="create_document", entities={"doc_type": auto_doc["filename"].split(".")[-1]}, language=language)
+            full_resp = (thought + auto_doc["text"]) if thought else auto_doc["text"]
+            add_message(conversation_id, "assistant", full_resp, user_id=user_id)
+            record_qa_interaction(query, full_resp, "CREATE_DOCUMENT", modality=modality, tool="create_document", user_id=user_id)
+            import re
+            for p in re.split(r'(\s+)', full_resp):
+                if p:
+                    yield f"data: {json.dumps({'type': 'token', 'token': p, 'tool': 'create_document'})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'response': full_resp, 'tool': 'create_document', 'intent': 'CREATE_DOCUMENT', 'download_url': auto_doc['download_url'], 'filename': auto_doc['filename']})}\n\n"
+            return
 
         # Fast direct tool execution
         q_low = query.lower()

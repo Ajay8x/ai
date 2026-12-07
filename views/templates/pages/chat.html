@@ -1133,7 +1133,16 @@
         const contentEl = bubble ? bubble.querySelector('.message-content') : null;
         if (!contentEl || !window.speakText) return;
         const lang = window.ajaxState ? window.ajaxState.getLanguage() : 'en';
-        window.speakText(contentEl.innerText, lang);
+        window.speakText(contentEl.innerText, lang, true);
+    }
+
+    function stopMessageSpeech() {
+        if (window.stopSpeech) window.stopSpeech();
+        if (typeof stopVoiceConversation === 'function') {
+            voiceConversationMode = false;
+            setVoiceModeUI('off');
+        }
+        if (window.showToast) window.showToast('Voice output stopped.', 'info');
     }
 
     async function likeAssistantAnswer(button) {
@@ -1230,13 +1239,25 @@
         button.disabled = true;
         button.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Running';
         try {
-            const response = await fetch(CODE_RUNNER_URL, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: codeEl.textContent || '', language: 'python', timeout_seconds: 10 })
-            });
-            const result = await response.json().catch(() => ({}));
-            if (!response.ok) throw new Error(result.detail || `Runner returned HTTP ${response.status}`);
+            let result = null;
+            try {
+                const response = await fetch(CODE_RUNNER_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: codeEl.textContent || '', language: 'python', timeout_seconds: 10 })
+                });
+                const body = await response.json().catch(() => ({}));
+                if (!response.ok) throw new Error(body.detail || `Runner returned HTTP ${response.status}`);
+                result = body;
+            } catch (runnerErr) {
+                // Fallback to built-in SandboxPython tool on port 8000 if port 8001 runner is offline
+                const sbRes = await window.ajaxClient.executeTool('run_sandboxed_python', { code: codeEl.textContent || '' });
+                result = {
+                    status: sbRes && sbRes.success ? 'passed' : 'failed',
+                    stdout: sbRes && sbRes.output ? sbRes.output : '',
+                    error: sbRes && sbRes.error ? sbRes.error : ''
+                };
+            }
             const output = document.createElement('pre');
             output.className = `code-run-output ${result.status || 'failed'}`;
             const parts = [];
@@ -1339,6 +1360,14 @@
                             if (Array.isArray(parsed.sources) && parsed.sources.length) {
                                 streamSources = parsed.sources;
                             }
+                            if (parsed.download_url) {
+                                const dl = document.createElement('a');
+                                dl.href = parsed.download_url;
+                                dl.download = parsed.filename || '';
+                                document.body.appendChild(dl);
+                                dl.click();
+                                dl.remove();
+                            }
                             if (parsed.token) {
                                 fullResponse += parsed.token;
                                 aiMsgDiv.dataset.feedbackText = fullResponse;
@@ -1436,6 +1465,9 @@
                     </button>
                     <button class="chat-msg-action-btn" onclick="speakMessageContent(this)" title="Read aloud">
                         <i class="fa-solid fa-volume-high"></i> Listen
+                    </button>
+                    <button class="chat-msg-action-btn" onclick="stopMessageSpeech()" title="Stop voice output">
+                        <i class="fa-solid fa-volume-xmark"></i> Stop Voice
                     </button>
                     <button class="chat-msg-action-btn like-action" onclick="likeAssistantAnswer(this)" title="Like and save this answer">
                         <i class="fa-regular fa-thumbs-up"></i> Like
