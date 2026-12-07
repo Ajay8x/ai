@@ -18,7 +18,7 @@ from training.auto_retrainer import auto_training_manager
 from controllers.auth_controller import require_authenticated_user, require_admin
 
 system_router = APIRouter(prefix="/api", tags=["System, Settings & Neural Diagnostics"])
-LOCAL_LLM_PROVIDER_PATTERN = r"^(gemini|freellmapi|ajax_local)$"
+LOCAL_LLM_PROVIDER_PATTERN = r"^(gemini|freellmapi|anthropic|ajax_local)$"
 
 
 def _persist_env_setting(key: str, value: str) -> None:

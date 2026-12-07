@@ -484,6 +484,7 @@
                 <select id="chatProviderSelect" class="chat-active-doc-select" onchange="switchChatProvider(this.value)" aria-label="Active Chat LLM Provider" style="font-weight:600; padding:2px 6px;">
                     <option value="gemini">Google Gemini (Default)</option>
                     <option value="freellmapi">FreeLLMAPI (:3001/v1)</option>
+                    <option value="anthropic">Anthropic Claude</option>
                     <option value="ajax_local">AJAX Local Fallback</option>
                 </select>
                 <span id="chatModelStatus" class="chat-model-status">Router ON</span>
@@ -533,6 +534,18 @@
             </button>
             <button class="starter-chip" onclick="quickAskPrompt('play a song arijit singh')">
                 <span>🎵</span><span>Play Arijit Singh</span>
+            </button>
+            <button class="starter-chip" onclick="quickAskPrompt('read my clipboard')">
+                <span>📋</span><span>Read Clipboard</span>
+            </button>
+            <button class="starter-chip" onclick="quickAskPrompt('give me startup briefing')">
+                <span>☀️</span><span>Startup Briefing</span>
+            </button>
+            <button class="starter-chip" onclick="quickAskPrompt('do deep research on quantum computing')">
+                <span>🔬</span><span>Deep Research</span>
+            </button>
+            <button class="starter-chip" onclick="quickAskPrompt('create a pdf report titled AI Summary')">
+                <span>📄</span><span>Create PDF</span>
             </button>
         </div>
 

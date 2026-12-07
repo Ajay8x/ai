@@ -27,6 +27,7 @@
             <select class="form-select" id="settingLlmProvider" onchange="onLlmProviderChange(this.value)">
                 <option value="gemini">Google Gemini (Default Cloud RAG Engine)</option>
                 <option value="freellmapi">FreeLLMAPI (Local Proxy :3001/v1)</option>
+                <option value="anthropic">Anthropic Claude (API)</option>
                 <option value="ajax_local">AJAX Native Engine (Local Fallback)</option>
             </select>
             <span style="font-size:11px; color:var(--text-dim);">Default is Google Gemini; FreeLLMAPI acts as automatic fallback when its API key is configured.</span>
@@ -327,6 +328,7 @@
         const defaultModels = {
             'gemini': 'gemini-3.5-flash-lite',
             'freellmapi': 'auto',
+            'anthropic': 'claude-3-5-sonnet-latest',
             'ajax_local': 'ajax-native-merged-intents'
         };
         if (defaultModels[provider]) {
