@@ -94,6 +94,56 @@ class ListEncryptedBackupsTool(BaseTool):
         return ToolResult(success=True, output="\n".join(f"- {f}" for f in files))
 
 
+class RestoreEncryptedBackupTool(BaseTool):
+    name = "restore_encrypted_backup"
+    description = "Decrypt and restore an AES-256 .ajaxbak backup file using its passphrase."
+    category = ToolCategory.SYSTEM
+    permission = PermissionLevel.CONFIRM_REQUIRED
+    parameters_schema = {
+        "type": "object",
+        "properties": {
+            "backup_filename": {"type": "string", "description": "Filename inside data/backups (e.g. ajax_backup_....ajaxbak)"},
+            "passphrase": {"type": "string", "description": "Passphrase used when creating the backup"}
+        },
+        "required": ["backup_filename", "passphrase"],
+    }
+
+    def execute(self, backup_filename: str, passphrase: str, **kwargs) -> ToolResult:
+        safe_name = os.path.basename((backup_filename or "").strip())
+        if not safe_name.endswith(".ajaxbak"):
+            return ToolResult(success=False, output=None, error="Invalid backup filename (must end with .ajaxbak).")
+        backup_path = os.path.abspath(os.path.join(BACKUP_DIR, safe_name))
+        if not os.path.exists(backup_path):
+            return ToolResult(success=False, output=None, error=f"Backup file not found: {safe_name}")
+        try:
+            with open(backup_path, "rb") as f:
+                raw = f.read()
+            if not raw.startswith(b"AJAXBAK1") or len(raw) < 25:
+                return ToolResult(success=False, output=None, error="Corrupted or unsupported backup format.")
+            salt = raw[8:24]
+            token = raw[24:]
+            key = _derive_fernet_key(passphrase, salt)
+            zip_bytes = Fernet(key).decrypt(token)
+
+            allowed_names = {os.path.normpath(p) for p in BACKUP_TARGETS}
+            restored: List[str] = []
+            with zipfile.ZipFile(io.BytesIO(zip_bytes), "r") as zf:
+                for member in zf.namelist():
+                    norm = os.path.normpath(member)
+                    if norm in allowed_names:
+                        os.makedirs(os.path.dirname(norm), exist_ok=True)
+                        with open(norm, "wb") as out_f:
+                            out_f.write(zf.read(member))
+                        restored.append(norm)
+            return ToolResult(
+                success=True,
+                output=f"Restored {len(restored)} file(s) from {safe_name}: {', '.join(restored)}",
+                metadata={"restored": restored},
+            )
+        except Exception as exc:
+            return ToolResult(success=False, output=None, error=f"Backup restore failed (wrong passphrase or file): {exc}")
+
+
 class EncryptedBackupPlugin(BasePlugin):
     def on_load(self) -> bool:
         return True
@@ -102,4 +152,4 @@ class EncryptedBackupPlugin(BasePlugin):
         return True
 
     def get_tools(self) -> List[BaseTool]:
-        return [ExportEncryptedBackupTool(), ListEncryptedBackupsTool()]
+        return [ExportEncryptedBackupTool(), ListEncryptedBackupsTool(), RestoreEncryptedBackupTool()]

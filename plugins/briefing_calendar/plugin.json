@@ -1,0 +1,9 @@
+{
+  "name": "BriefingCalendar",
+  "version": "1.0.0",
+  "description": "Startup briefing, proactive heartbeat health monitor, and local calendar/ICS manager (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "briefing_calendar_plugin.py"
+}

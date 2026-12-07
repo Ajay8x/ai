@@ -1,0 +1,9 @@
+{
+  "name": "SandboxPython",
+  "version": "1.0.0",
+  "description": "Isolated Python sandbox for safe math and data analysis without network or OS access (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "sandbox_plugin.py"
+}

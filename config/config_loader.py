@@ -75,6 +75,8 @@ class LLMConfig:
     freellmapi_base_url: str = os.getenv("FREELLMAPI_BASE_URL", "http://localhost:3001/v1").strip() or "http://localhost:3001/v1"
     freellmapi_api_key: str = os.getenv("FREELLMAPI_API_KEY", "").strip()
     freellmapi_model: str = os.getenv("FREELLMAPI_MODEL", "auto").strip() or "auto"
+    anthropic_api_key: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
+    anthropic_model: str = os.getenv("ANTHROPIC_MODEL", "claude-3-5-sonnet-latest").strip() or "claude-3-5-sonnet-latest"
     local_model_path: str = os.getenv("LOCAL_MODEL_PATH", "")
     thinking_mode: bool = os.getenv("LLM_THINKING_MODE", "false").lower() == "true"
 

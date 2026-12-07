@@ -896,6 +896,13 @@ def get_llm_provider() -> BaseLLMProvider:
             model=config.llm.freellmapi_model or "auto",
             provider_name="freellmapi"
         )
+
+    if provider_name in ["anthropic", "claude"] and config.llm.anthropic_api_key:
+        from ai.llm.anthropic_provider import AnthropicProvider
+        return AnthropicProvider(
+            api_key=config.llm.anthropic_api_key,
+            model=config.llm.model if "claude" in config.llm.model else config.llm.anthropic_model,
+        )
     
     # Priority 1: Google Gemini (Free & Ultra-Fast)
     if (provider_name in ["gemini", "google"] or config.llm.gemini_api_key) and config.llm.gemini_api_key:

@@ -1,0 +1,9 @@
+{
+  "name": "ScreenOCR",
+  "version": "1.0.0",
+  "description": "Capture screen and extract visible text using Windows built-in OCR (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "screen_ocr_plugin.py"
+}
