@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-cd /d "%~dp0freellmapi"
+cd /d "%~dp0..\freellmapi"
 title Update FreeLLMAPI
 
 echo Pulling latest changes from GitHub...

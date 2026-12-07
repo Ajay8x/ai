@@ -1,7 +1,7 @@
 @echo off
 setlocal
 
-cd /d "%~dp0freellmapi"
+cd /d "%~dp0..\freellmapi"
 title FreeLLMAPI Server
 
 echo Starting FreeLLMAPI...

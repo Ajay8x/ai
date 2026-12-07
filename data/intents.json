@@ -63,7 +63,8 @@
         "hello",
         "ram",
         "mera name kya hai",
-        "kaha ho"
+        "kaha ho",
+        "hello  how are you"
       ],
       "tool": null,
       "response": "Hello! How can I assist you today?"
@@ -511,7 +512,10 @@
         "bhai edge chalu karo",
         "edge chalao",
         "bhai edge chalao",
-        "give me python simple code"
+        "give me python simple code",
+        "ok pdf generate karo isi ka",
+        "ok isi ka pdf do",
+        "rep_wqoofv_mxdnzecs   isi ka pdf banao"
       ],
       "tool": null,
       "response": "PC application launching has been disabled."
@@ -691,7 +695,8 @@
         "battery",
         "cpu batao mera",
         "what is the current system health and hardware diagnostics?",
-        "cpu load"
+        "cpu load",
+        "hola </s>"
       ],
       "tool": "get_system_status"
     },
@@ -808,7 +813,9 @@
         "is pdf ka info do pura",
         "u.p. scholarship x26 fee reimbursement online system.pdf is ready for questions  is pdf me",
         "sanjay resume123.pdf isake bare me batao",
-        "types of ai"
+        "types of ai",
+        "create a pdf report titled ai summary",
+        "poem ka"
       ],
       "tool": "search_web"
     },
@@ -873,7 +880,8 @@
         "isame name kya hai",
         "\u0935\u094d\u0939\u093e\u091f \u0907\u0938 \u0906\u0908 \u091f\u093e\u0907\u092a\u094d\u0938 \u0911\u092b\u093c \u090f \u0906\u0908",
         "\u0935\u094d\u0939\u093e\u091f \u0907\u0938 \u0906\u0908",
-        "\u0924\u0941\u092e\u094d\u0939\u093e\u0930\u093e \u0928\u093e\u092e \u0915\u094d\u092f\u093e \u0939\u0948"
+        "\u0924\u0941\u092e\u094d\u0939\u093e\u0930\u093e \u0928\u093e\u092e \u0915\u094d\u092f\u093e \u0939\u0948",
+        "explain document in detail with example"
       ],
       "tool": "search_wikipedia"
     },
@@ -1116,7 +1124,8 @@
         "devotional bhajans bajao",
         "devotional bhajans sunao",
         "play song arijit singh",
-        "play a song arijit singh"
+        "play a song arijit singh",
+        "play a bhojapuri song"
       ],
       "tool": "play_youtube"
     },
@@ -1226,7 +1235,8 @@
         "resume the playback",
         "pause audio",
         "continue playing",
-        "mbbs full form"
+        "mbbs full form",
+        "playing you"
       ],
       "tool": null,
       "response": "PC volume control automation has been disabled."
