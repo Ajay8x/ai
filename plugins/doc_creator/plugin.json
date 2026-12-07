@@ -1,0 +1,9 @@
+{
+  "name": "DocumentCreator",
+  "version": "1.0.0",
+  "description": "Create PDF, Word (.docx), Excel (.xlsx), and PowerPoint (.pptx) files locally",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "doc_creator_plugin.py"
+}

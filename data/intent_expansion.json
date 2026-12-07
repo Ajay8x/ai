@@ -78,8 +78,8 @@
     {"intent": "NOTIFICATION_CONTROL", "patterns": ["turn notifications off", "manage notifications", "notifications band karo", "enable desktop alerts"]},
     {"intent": "DARK_MODE_TOGGLE", "patterns": ["turn on dark mode", "switch to light mode", "dark mode chalu karo", "change the theme"]},
     {"intent": "SCREEN_RECORD", "patterns": ["record my screen", "start screen recording", "screen recording chalu karo", "capture a video of the screen"]},
-    {"intent": "CLIPBOARD_READ", "patterns": ["read my clipboard", "what is in clipboard", "clipboard dikhao", "show copied text"]},
-    {"intent": "CLIPBOARD_CLEAR", "patterns": ["clear my clipboard", "delete copied text", "clipboard saaf karo", "empty the clipboard"]},
+    {"intent": "CLIPBOARD_READ", "tool": "read_clipboard", "patterns": ["read my clipboard", "what is in clipboard", "clipboard dikhao", "show copied text"]},
+    {"intent": "CLIPBOARD_CLEAR", "tool": "clear_clipboard", "patterns": ["clear my clipboard", "delete copied text", "clipboard saaf karo", "empty the clipboard"]},
     {"intent": "SYSTEM_SETTINGS", "patterns": ["open system settings", "change computer settings", "system settings dikhao", "configure device settings"]}
   ]
 }

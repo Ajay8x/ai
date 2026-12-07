@@ -1,0 +1,9 @@
+{
+  "name": "DesktopControl",
+  "version": "1.0.0",
+  "description": "Window listing/focus, media playback keys, volume, and desktop screenshots (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "desktop_plugin.py"
+}

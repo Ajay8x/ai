@@ -1,0 +1,9 @@
+{
+  "name": "EncryptedBackup",
+  "version": "1.0.0",
+  "description": "AES-256 encrypted backup of AJAX AI settings, intents, memories, and notes (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "backup_plugin.py"
+}

@@ -1,0 +1,9 @@
+{
+  "name": "ClipboardSuite",
+  "version": "1.0.0",
+  "description": "Read, write, and clear the system clipboard (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "clipboard_plugin.py"
+}

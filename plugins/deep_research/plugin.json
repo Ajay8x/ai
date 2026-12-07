@@ -1,0 +1,9 @@
+{
+  "name": "DeepResearch",
+  "version": "1.0.0",
+  "description": "Multi-page web passage research and free no-key Public APIs directory (from Jarvis)",
+  "author": "AJAX AI Core Team",
+  "permissions": ["SAFE"],
+  "enabled": true,
+  "entry_point": "deep_research_plugin.py"
+}
