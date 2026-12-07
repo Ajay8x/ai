@@ -154,6 +154,9 @@ class AppConfig:
     demo_login_enabled: bool = os.getenv("DEMO_LOGIN_ENABLED", "false").lower() == "true"
     demo_username: str = os.getenv("DEMO_USERNAME", "demo")
     demo_password: str = os.getenv("DEMO_PASSWORD", "")
+    demo_auto_create: bool = os.getenv("DEMO_AUTO_CREATE", "true").lower() == "true"
+    demo_auto_delete: bool = os.getenv("DEMO_AUTO_DELETE", "true").lower() == "true"
+    demo_auto_delete_minutes: int = max(1, int(os.getenv("DEMO_AUTO_DELETE_MINUTES", "60")))
     max_upload_size_mb: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "15"))
     rag_embedding_provider: str = os.getenv("RAG_EMBEDDING_PROVIDER", "auto")
     rag_embedding_model: str = os.getenv(
@@ -185,6 +188,11 @@ class AppConfig:
             },
             "voice": asdict(self.voice),
             "safety": asdict(self.safety),
+            "demo": {
+                "auto_create": bool(self.demo_auto_create),
+                "auto_delete": bool(self.demo_auto_delete),
+                "auto_delete_minutes": int(self.demo_auto_delete_minutes),
+            },
         }
 
     def save_to_file(self):
@@ -230,6 +238,13 @@ class AppConfig:
                         for k, v in data["safety"].items():
                             if hasattr(config.safety, k):
                                 setattr(config.safety, k, v)
+                    if "demo" in data and isinstance(data["demo"], dict):
+                        if "auto_create" in data["demo"]:
+                            config.demo_auto_create = bool(data["demo"]["auto_create"])
+                        if "auto_delete" in data["demo"]:
+                            config.demo_auto_delete = bool(data["demo"]["auto_delete"])
+                        if "auto_delete_minutes" in data["demo"]:
+                            config.demo_auto_delete_minutes = max(1, int(data["demo"]["auto_delete_minutes"]))
 
                     # Scrub legacy settings files that may have stored secrets
                     # before the allowlisted persistence format was introduced.

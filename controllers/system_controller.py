@@ -59,6 +59,9 @@ class SettingsUpdateRequest(BaseModel):
     freellmapi_base_url: Optional[str] = Field(default=None, max_length=256)
     freellmapi_api_key: Optional[str] = Field(default=None, max_length=512)
     freellmapi_model: Optional[str] = Field(default=None, max_length=256)
+    demo_auto_create: Optional[bool] = None
+    demo_auto_delete: Optional[bool] = None
+    demo_auto_delete_minutes: Optional[int] = Field(default=None, ge=1, le=10080)
 
 class NeuralPredictRequest(BaseModel):
     query: str = Field(..., min_length=1, max_length=10000)
@@ -87,6 +90,14 @@ async def get_recent_logs(admin: Dict[str, Any] = Depends(require_admin)):
 @system_router.get("/settings")
 def get_settings(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
     """Retrieve safe, non-secret settings for the authenticated settings page."""
+    from database.crud import cleanup_expired_demo_users, count_demo_users
+
+    if config.demo_auto_delete:
+        try:
+            cleanup_expired_demo_users(max_age_minutes=config.demo_auto_delete_minutes)
+        except Exception:
+            pass
+
     neural_diag = intent_classifier.get_diagnostics()
     brain_status = llm_brain.get_status()
 
@@ -109,7 +120,13 @@ def get_settings(current_user: Dict[str, Any] = Depends(require_authenticated_us
             "rate": config.voice.rate,
             "volume": config.voice.volume,
             "wake_word": config.voice.wake_word
-        }
+        },
+        "demo": {
+            "auto_create": bool(config.demo_auto_create),
+            "auto_delete": bool(config.demo_auto_delete),
+            "auto_delete_minutes": int(config.demo_auto_delete_minutes),
+            "active_demo_count": count_demo_users(),
+        },
     }
 
 @system_router.post("/settings")
@@ -165,8 +182,24 @@ async def update_settings(req: SettingsUpdateRequest, admin: Dict[str, Any] = De
         config.llm.freellmapi_model = clean_fmodel
         _persist_env_setting("FREELLMAPI_MODEL", clean_fmodel)
         updated.append(f"freellmapi_model={clean_fmodel}")
+    if req.demo_auto_create is not None:
+        config.demo_auto_create = bool(req.demo_auto_create)
+        updated.append(f"demo_auto_create={config.demo_auto_create}")
+    if req.demo_auto_delete is not None:
+        config.demo_auto_delete = bool(req.demo_auto_delete)
+        updated.append(f"demo_auto_delete={config.demo_auto_delete}")
+    if req.demo_auto_delete_minutes is not None:
+        config.demo_auto_delete_minutes = max(1, int(req.demo_auto_delete_minutes))
+        updated.append(f"demo_auto_delete_minutes={config.demo_auto_delete_minutes}")
     # Persist
     config.save_to_file()
+
+    if config.demo_auto_delete:
+        try:
+            from database.crud import cleanup_expired_demo_users
+            cleanup_expired_demo_users(max_age_minutes=config.demo_auto_delete_minutes)
+        except Exception:
+            pass
 
     if reload_neural:
         intent_classifier.reload_neural_backend()
@@ -195,6 +228,22 @@ def list_freellmapi_models(current_user: Dict[str, Any] = Depends(require_authen
         return {"models": ids, "live": True, "count": len(ids)}
     except Exception as exc:
         return {"models": ["auto"], "live": False, "detail": str(exc)}
+
+
+@system_router.post("/admin/demo-cleanup")
+async def admin_demo_cleanup(payload: Dict[str, Any] = None, admin: Dict[str, Any] = Depends(require_admin)):
+    """Delete expired or all auto-created demo accounts and their sandbox data (Admin only)."""
+    from database.crud import cleanup_expired_demo_users, count_demo_users
+
+    mode = str((payload or {}).get("mode", "expired")).strip().lower()
+    delete_all = mode == "all"
+    deleted = cleanup_expired_demo_users(
+        max_age_minutes=config.demo_auto_delete_minutes,
+        delete_all=delete_all,
+    )
+    remaining = count_demo_users()
+    ajax_logger.info(f"Admin {admin['id']} ran demo cleanup (mode={mode}): deleted={deleted}, remaining={remaining}")
+    return {"success": True, "deleted": deleted, "remaining_demo_count": remaining}
 
 # ----------------- NEURAL LIVE PLAYGROUND & PREDICTION ----------------- #
 @system_router.post("/neural/predict")

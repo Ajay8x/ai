@@ -831,6 +831,73 @@ def delete_user(user_id: str) -> bool:
         conn.close()
         return deleted
 
+
+def is_demo_account(user: Dict[str, Any]) -> bool:
+    """Return True if a user record is an auto-created demo sandbox account (never admin)."""
+    if not user or user.get("role") == "admin":
+        return False
+    uname = str(user.get("username") or "").lower()
+    email = str(user.get("email") or "").lower()
+    return bool(user.get("is_demo")) or uname.startswith("demo_") or email.endswith("@demo.ajax.ai")
+
+
+def delete_user_and_data(user_id: str) -> bool:
+    """Delete a user account along with its sessions, conversations, memories, and RAG docs (preserves learned AI data)."""
+    if is_mongo_active():
+        try:
+            db = get_mongo_db()
+            db.auth_sessions.delete_many({"user_id": user_id})
+            db.messages.delete_many({"user_id": user_id})
+            db.conversations.delete_many({"user_id": user_id})
+            db.memories.delete_many({"user_id": user_id})
+            db.rag_documents.delete_many({"user_id": user_id})
+        except Exception as e:
+            error_logger.warning(f"MongoDB demo data cleanup notice for {user_id}: {e}")
+
+    with DB_LOCK:
+        try:
+            conn = get_db_connection()
+            cursor = conn.cursor()
+            for tbl in ("auth_sessions", "messages", "conversations", "memories"):
+                try:
+                    cursor.execute(f"DELETE FROM {tbl} WHERE user_id = ?", (user_id,))
+                except Exception:
+                    pass
+            conn.commit()
+            conn.close()
+        except Exception:
+            pass
+
+    return delete_user(user_id)
+
+
+def count_demo_users() -> int:
+    """Count active auto-created demo accounts."""
+    return sum(1 for u in list_all_users() if is_demo_account(u))
+
+
+def cleanup_expired_demo_users(max_age_minutes: Optional[int] = None, delete_all: bool = False) -> int:
+    """Delete expired (or all) demo user accounts and their sandbox data."""
+    now = datetime.now(timezone.utc)
+    deleted_count = 0
+    for u in list_all_users():
+        if not is_demo_account(u):
+            continue
+        if not delete_all:
+            if not max_age_minutes or max_age_minutes <= 0:
+                continue
+            created_str = str(u.get("created_at") or "").strip()
+            try:
+                created_dt = datetime.strptime(created_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+            except Exception:
+                continue
+            age_minutes = (now - created_dt).total_seconds() / 60.0
+            if age_minutes < max_age_minutes:
+                continue
+        if delete_user_and_data(str(u.get("id"))):
+            deleted_count += 1
+    return deleted_count
+
 def update_user_last_login(user_id: str) -> bool:
     """Updates last login timestamp for a user."""
     now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")

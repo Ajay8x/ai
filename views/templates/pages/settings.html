@@ -235,6 +235,56 @@
             </button>
         </div>
     </div>
+
+    <!-- Demo Account Auto-Create & Auto-Delete (Admin Only) -->
+    <div class="glass-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
+            <h3 style="font-size:16px; font-weight:700; display:flex; align-items:center; gap:8px;">
+                <span><i class="fa-solid fa-user-clock" style="color:var(--accent-cyan);"></i></span><span>Demo Login &amp; Auto-Delete</span>
+            </h3>
+            <span id="demoCountBadge" class="badge" style="background:rgba(56,189,248,0.14); color:var(--accent-cyan); border:1px solid rgba(56,189,248,0.3); font-size:11px; padding:3px 8px; border-radius:12px;">Active Demo: 0</span>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="settingDemoAutoCreate">Auto-Create Demo Account on Login</label>
+            <select class="form-select" id="settingDemoAutoCreate">
+                <option value="true">Enabled (Auto-Create &amp; Instant Login)</option>
+                <option value="false">Disabled</option>
+            </select>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+            <div class="form-group">
+                <label class="form-label" for="settingDemoAutoDelete">Auto-Delete Demo Accounts</label>
+                <select class="form-select" id="settingDemoAutoDelete">
+                    <option value="true">Enabled (Auto-Cleanup)</option>
+                    <option value="false">Disabled (Keep)</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="settingDemoDeleteMins">Auto-Delete After</label>
+                <select class="form-select" id="settingDemoDeleteMins">
+                    <option value="5">5 Minutes</option>
+                    <option value="15">15 Minutes</option>
+                    <option value="60">1 Hour</option>
+                    <option value="360">6 Hours</option>
+                    <option value="1440">24 Hours</option>
+                </select>
+            </div>
+        </div>
+
+        <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:10px;">
+            <button type="button" class="btn-primary" id="saveDemoSettingsBtn" onclick="saveDemoSettings()" style="flex:1; justify-content:center; gap:6px;">
+                <i class="fa-solid fa-floppy-disk"></i> Save Demo Policy
+            </button>
+            <button type="button" class="btn-secondary" id="cleanupExpiredDemoBtn" onclick="runDemoCleanup('expired')" style="gap:6px;">
+                <i class="fa-solid fa-broom"></i> Cleanup Expired
+            </button>
+            <button type="button" class="btn-danger" id="cleanupAllDemoBtn" onclick="runDemoCleanup('all')" style="gap:6px;">
+                <i class="fa-solid fa-trash-can"></i> Delete All Demo
+            </button>
+        </div>
+    </div>
 </div>
 {% endblock %}
 
@@ -243,7 +293,8 @@
     let settingsIsAdmin = false;
     const globalSettingsFieldIds = [
         'settingLlmProvider', 'settingLlmModel', 'settingLlmModelPath', 'settingLlmTemp', 'settingLlmTokens',
-        'settingFreeLlmUrl', 'settingFreeLlmKey', 'settingFreeLlmModel', 'settingNeuralBackend', 'settingOnnxModelPath'
+        'settingFreeLlmUrl', 'settingFreeLlmKey', 'settingFreeLlmModel', 'settingNeuralBackend', 'settingOnnxModelPath',
+        'settingDemoAutoCreate', 'settingDemoAutoDelete', 'settingDemoDeleteMins'
     ];
 
     document.addEventListener('DOMContentLoaded', () => {
@@ -336,6 +387,17 @@
                     document.getElementById('neuralStatusBadge').textContent = 'Deep Net Active';
                 }
             }
+
+            if (data.demo) {
+                const ac = document.getElementById('settingDemoAutoCreate');
+                const ad = document.getElementById('settingDemoAutoDelete');
+                const dm = document.getElementById('settingDemoDeleteMins');
+                const dbadge = document.getElementById('demoCountBadge');
+                if (ac) ac.value = String(Boolean(data.demo.auto_create));
+                if (ad) ad.value = String(Boolean(data.demo.auto_delete));
+                if (dm) dm.value = String(data.demo.auto_delete_minutes ?? 60);
+                if (dbadge) dbadge.textContent = `Active Demo: ${data.demo.active_demo_count ?? 0}`;
+            }
         } catch (e) {
             console.warn('Could not load server settings:', e);
         }
@@ -389,6 +451,53 @@
             loadServerSettings();
         } catch (e) {
             window.showToast('Failed to save settings: ' + e.message, 'error');
+        }
+    }
+
+    async function saveDemoSettings() {
+        if (!settingsIsAdmin) {
+            window.showToast('Administrator access is required to change demo policy.', 'warning');
+            return;
+        }
+        try {
+            const res = await fetch('/api/settings', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({
+                    demo_auto_create: document.getElementById('settingDemoAutoCreate').value === 'true',
+                    demo_auto_delete: document.getElementById('settingDemoAutoDelete').value === 'true',
+                    demo_auto_delete_minutes: parseInt(document.getElementById('settingDemoDeleteMins').value, 10) || 60
+                })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) throw new Error(data.detail || `HTTP ${res.status}`);
+            window.showToast('Demo Auto-Create & Auto-Delete policy saved!', 'success');
+            loadServerSettings();
+        } catch (err) {
+            window.showToast('Failed to save demo policy: ' + err.message, 'error');
+        }
+    }
+
+    async function runDemoCleanup(mode) {
+        if (!settingsIsAdmin) {
+            window.showToast('Administrator access is required.', 'warning');
+            return;
+        }
+        if (mode === 'all' && !confirm('Delete ALL auto-created demo accounts and their demo chats/docs?')) return;
+        try {
+            const res = await fetch('/api/admin/demo-cleanup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ mode })
+            });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok || !data.success) throw new Error(data.detail || `HTTP ${res.status}`);
+            window.showToast(`Deleted ${data.deleted || 0} demo account(s). Remaining: ${data.remaining_demo_count ?? 0}`, 'success');
+            loadServerSettings();
+        } catch (err) {
+            window.showToast('Demo cleanup failed: ' + err.message, 'error');
         }
     }
 

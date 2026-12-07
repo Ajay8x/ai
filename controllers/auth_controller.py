@@ -288,23 +288,42 @@ async def login_user(request: Request, payload: LoginRequest, response: Response
 
 @auth_router.post("/auth/demo-login")
 async def demo_quick_login(response: Response):
-    """Instant demo login when explicitly enabled and configured."""
-    from database.crud import seed_default_demo_user
+    """Auto-create an isolated demo user account and immediately sign in (with optional auto-delete cleanup)."""
+    import secrets
+    import uuid
+    from database.crud import create_user, cleanup_expired_demo_users, seed_default_demo_user
 
-    if not config.demo_login_enabled:
+    if config.demo_auto_delete:
+        try:
+            cleanup_expired_demo_users(max_age_minutes=config.demo_auto_delete_minutes)
+        except Exception:
+            pass
+
+    user = None
+    if config.demo_auto_create:
+        suffix = uuid.uuid4().hex[:6]
+        demo_username = f"demo_{suffix}"
+        demo_password = secrets.token_urlsafe(18)
+        user = create_user(
+            username=demo_username,
+            password=demo_password,
+            full_name=f"Demo User ({suffix.upper()})",
+            email=f"{demo_username}@demo.ajax.ai",
+            role="user",
+        )
+    elif config.demo_login_enabled:
+        seed_default_demo_user()
+        user = get_user_by_username(config.demo_username.strip().lower())
+    else:
         return JSONResponse(
             status_code=404,
-            content={"success": False, "message": "Demo login is disabled."}
+            content={"success": False, "message": "Demo login is disabled by administrator."}
         )
 
-    seed_default_demo_user()
-
-    demo_username = config.demo_username.strip().lower()
-    user = get_user_by_username(demo_username)
     if not user:
         return JSONResponse(
             status_code=503,
-            content={"success": False, "message": "Demo login is enabled but not configured correctly."}
+            content={"success": False, "message": "Could not create demo account. Please try again."}
         )
 
     token = create_session(user)
@@ -312,13 +331,14 @@ async def demo_quick_login(response: Response):
 
     res = JSONResponse({
         "success": True,
-        "message": "Welcome to AJAX AI Demo Account!",
+        "is_demo": True,
+        "message": f"Demo account '{user['username']}' created & logged in!",
         "token": token,
         "user": {
             "id": user["id"],
             "username": user["username"],
             "full_name": user.get("full_name", "Demo User"),
-            "email": user.get("email", "demo@ajax.ai"),
+            "email": user.get("email", ""),
             "role": user.get("role", "user"),
             "status": user.get("status", "active")
         }
