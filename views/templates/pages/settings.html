@@ -285,6 +285,42 @@
             </button>
         </div>
     </div>
+
+    <!-- Personal API Documentation & .EXE Client Integration -->
+    <div class="glass-panel" style="grid-column: 1 / -1;">
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+            <div>
+                <h3 style="font-size:16px; font-weight:700; display:flex; align-items:center; gap:8px;">
+                    <span><i class="fa-solid fa-code" style="color:var(--accent-cyan);"></i></span><span>Your AJAX AI API &amp; .EXE Integration Docs</span>
+                </h3>
+                <div style="font-size:12px; color:var(--text-dim);">Connect any external app or Windows .exe directly to your running AJAX AI server.</div>
+            </div>
+            <button type="button" class="btn-primary" onclick="generatePersonalApiToken()" style="gap:6px;">
+                <i class="fa-solid fa-key"></i> Generate API Token for .EXE
+            </button>
+        </div>
+
+        <div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap:12px; margin-bottom:12px;">
+            <div>
+                <label class="form-label" style="font-size:11.5px;">Server Base URL</label>
+                <input type="text" class="form-input" id="apiDocsBaseUrl" readonly style="font-family:var(--font-mono); font-size:12.5px;">
+            </div>
+            <div>
+                <label class="form-label" style="font-size:11.5px;">Your API Token (Bearer)</label>
+                <input type="text" class="form-input" id="apiDocsTokenBox" readonly placeholder="Click 'Generate API Token for .EXE'" style="font-family:var(--font-mono); font-size:12.5px;">
+            </div>
+        </div>
+
+        <div style="font-size:12px; color:var(--text-muted); margin-bottom:10px;">
+            <strong>Endpoints:</strong>
+            <code>POST /api/chat</code> (JSON Reply) &bull;
+            <code>POST /api/chat/stream</code> (SSE Stream) &bull;
+            <code>POST /api/tools/execute</code> (Run any Plugin/Tool) &bull;
+            <code>GET /api/generated-docs/{filename}</code> (Download Created Docs)
+        </div>
+
+        <pre id="apiDocsPythonSnippet" class="code-viewer" style="margin:0; font-size:12px;"></pre>
+    </div>
 </div>
 {% endblock %}
 
@@ -303,6 +339,7 @@
             document.getElementById('settingVoice').value = String(window.ajaxState.isVoiceEnabled());
             document.getElementById('settingConvId').value = window.ajaxState.getConversationId();
         }
+        renderApiDocsSnippet('');
         syncSettingsAccess();
         loadServerSettings();
     });
@@ -498,6 +535,46 @@
             loadServerSettings();
         } catch (err) {
             window.showToast('Demo cleanup failed: ' + err.message, 'error');
+        }
+    }
+
+    function renderApiDocsSnippet(token) {
+        const base = window.location.origin;
+        const baseInput = document.getElementById('apiDocsBaseUrl');
+        const snippetEl = document.getElementById('apiDocsPythonSnippet');
+        if (baseInput) baseInput.value = base;
+        if (!snippetEl) return;
+        const tok = token || 'YOUR_API_TOKEN';
+        snippetEl.textContent =
+`# Python / .EXE Client Example for AJAX AI
+import requests
+
+BASE_URL = "${base}"
+HEADERS = {"Authorization": "Bearer ${tok}", "Content-Type": "application/json"}
+
+# 1. Chat with AJAX AI
+r = requests.post(f"{BASE_URL}/api/chat", headers=HEADERS, json={"query": "Hello AJAX!", "language": "en"})
+print(r.json())
+
+# 2. Execute any Tool/Plugin (e.g. create_document, get_startup_briefing, read_clipboard)
+t = requests.post(f"{BASE_URL}/api/tools/execute", headers=HEADERS, json={"tool": "get_startup_briefing", "parameters": {}})
+print(t.json())`;
+    }
+
+    async function generatePersonalApiToken() {
+        try {
+            const res = await fetch('/api/auth/api-token', {
+                method: 'POST',
+                credentials: 'same-origin'
+            });
+            const data = await res.json();
+            if (!res.ok || !data.success) throw new Error(data.detail || `HTTP ${res.status}`);
+            const box = document.getElementById('apiDocsTokenBox');
+            if (box) box.value = data.token;
+            renderApiDocsSnippet(data.token);
+            if (window.showToast) window.showToast('API token generated! Ready for your .EXE client.', 'success');
+        } catch (err) {
+            if (window.showToast) window.showToast('Could not generate API token: ' + err.message, 'error');
         }
     }
 

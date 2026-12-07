@@ -918,7 +918,9 @@ def update_user_last_login(user_id: str) -> bool:
         return True
 
 def seed_default_admin():
-    """Seeds an administrator only when a strong environment password is configured."""
+    """Seeds an administrator only when not running as a client EXE and a strong password is set."""
+    if getattr(config, "is_client_exe_mode", False):
+        return
     username = config.admin_username.strip().lower()
     password = config.admin_password
     if not username or len(password) < 12 or password.lower() in {"admin123", "password", "changeme"}:

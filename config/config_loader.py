@@ -4,6 +4,7 @@ Loads environment variables, default configurations, and allows dynamic runtime 
 """
 
 import os
+import sys
 import json
 from dataclasses import dataclass, field, asdict
 from typing import Dict, Any, Optional
@@ -157,6 +158,7 @@ class AppConfig:
     demo_auto_create: bool = os.getenv("DEMO_AUTO_CREATE", "true").lower() == "true"
     demo_auto_delete: bool = os.getenv("DEMO_AUTO_DELETE", "true").lower() == "true"
     demo_auto_delete_minutes: int = max(1, int(os.getenv("DEMO_AUTO_DELETE_MINUTES", "60")))
+    is_client_exe_mode: bool = getattr(sys, "frozen", False) or (os.getenv("AJAX_CLIENT_MODE", "false").lower() == "true")
     max_upload_size_mb: int = int(os.getenv("MAX_UPLOAD_SIZE_MB", "15"))
     rag_embedding_provider: str = os.getenv("RAG_EMBEDDING_PROVIDER", "auto")
     rag_embedding_model: str = os.getenv(

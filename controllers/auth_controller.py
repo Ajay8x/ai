@@ -192,6 +192,8 @@ def require_authenticated_user(request: Request) -> Dict[str, Any]:
 
 def require_admin(request: Request) -> Dict[str, Any]:
     """Dependency for strictly protecting admin endpoints."""
+    if getattr(config, "is_client_exe_mode", False):
+        raise HTTPException(status_code=403, detail="Administrator access is disabled in client EXE mode.")
     user = require_authenticated_user(request)
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Forbidden. Administrator privileges required.")
@@ -387,6 +389,18 @@ async def register_user(payload: RegisterRequest, response: Response):
 
     _set_session_cookie(response, token)
     return response
+
+
+@auth_router.post("/auth/api-token")
+async def generate_personal_api_token(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Generate a Bearer API token so external .exe / desktop apps can call AJAX AI APIs."""
+    token = create_session(current_user)
+    return {
+        "success": True,
+        "token": token,
+        "username": current_user.get("username"),
+        "note": "Use header Authorization: Bearer <token> from your .exe or Python client.",
+    }
 
 
 @auth_router.get("/auth/me")

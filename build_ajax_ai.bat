@@ -2,11 +2,9 @@
 setlocal
 
 cd /d "%~dp0"
-title Build AJAX AI EXE
+title Build AJAX AI Client EXE
 
-echo Building AJAX AI portable Windows application...
-echo This includes the Python runtime and the local AI model.
-echo The final folder may be about 2.5 GB because of the GGUF and PyTorch models.
+echo Building AJAX AI portable Windows client EXE (No Admin / No Secrets bundled)...
 echo.
 
 python -m PyInstaller --noconfirm --clean --onedir --name AJAX_AI ^
@@ -25,6 +23,17 @@ python -m PyInstaller --noconfirm --clean --onedir --name AJAX_AI ^
   --hidden-import "uvicorn.protocols.http.auto" ^
   --hidden-import "uvicorn.protocols.websockets.auto" ^
   --hidden-import "ai.llm.gguf_provider" ^
+  --hidden-import "ai.llm.openai_provider" ^
+  --hidden-import "ai.llm.anthropic_provider" ^
+  --hidden-import "pyperclip" ^
+  --hidden-import "docx" ^
+  --hidden-import "openpyxl" ^
+  --hidden-import "pptx" ^
+  --hidden-import "reportlab" ^
+  --hidden-import "cryptography" ^
+  --hidden-import "httpx" ^
+  --hidden-import "bs4" ^
+  --hidden-import "psutil" ^
   main.py
 
 if errorlevel 1 (
@@ -47,9 +56,8 @@ copy /y kill_ajax_ai.bat dist\AJAX_AI\kill_ajax_ai.bat >nul
 if errorlevel 1 exit /b 1
 
 echo.
-echo Build complete.
+echo Build complete (Client EXE Mode - Admin disabled, .env excluded).
 echo EXE: %~dp0dist\AJAX_AI\AJAX_AI.exe
-echo Double-click AJAX_AI.exe to start the app and open the browser.
 echo.
 pause
 endlocal

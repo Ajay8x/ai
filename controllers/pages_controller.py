@@ -98,6 +98,9 @@ async def redirect_admin():
 @pages_router.get("/AJAX/admin", response_class=HTMLResponse)
 @pages_router.get("/ajax/admin", response_class=HTMLResponse)
 async def serve_admin_page(request: Request):
+    from config.config_loader import config
+    if getattr(config, "is_client_exe_mode", False):
+        return RedirectResponse(url="/AJAX/dashboard", status_code=302)
     user = get_current_user_from_request(request)
     if not user:
         return RedirectResponse(url="/AJAX/login?redirect=/AJAX/admin&reason=admin_required", status_code=302)
