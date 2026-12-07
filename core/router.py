@@ -218,6 +218,7 @@ def _maybe_auto_create_document(
     body_content = ""
     if refers_previous and conversation_id:
         try:
+            from database.crud import get_conversation_messages
             history = get_conversation_messages(conversation_id, limit=10, user_id=user_id)
             for msg in reversed(history):
                 if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
