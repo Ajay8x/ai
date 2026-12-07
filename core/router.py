@@ -216,7 +216,17 @@ def _maybe_auto_create_document(
     doc_type = fmt_map.get(fmt_raw, fmt_raw)
 
     title_match = re.search(r"(?:titled|called|named|on|about)\s+[\"']?([^\"'\n]{2,80})[\"']?", q, re.IGNORECASE)
-    title = title_match.group(1).strip() if title_match else f"AJAX {doc_type.upper()} Report"
+    if title_match:
+        title = title_match.group(1).strip()
+    else:
+        cleaned_topic = re.sub(
+            r"\b(please|ok|okay|create|generate|make|build|export|convert|give\s+me|give|send|download|write|banao|bana\s*do|de\s*do|chahiye|a|an|the|in|as|to|into|for|me|document|file|report|pdf|docx|word|xlsx|excel|pptx|powerpoint|csv|json|html|markdown|md|txt)\b",
+            " ",
+            q,
+            flags=re.IGNORECASE,
+        )
+        cleaned_topic = re.sub(r"\s+", " ", cleaned_topic).strip(" .,-:;")
+        title = cleaned_topic.title()[:70] if len(cleaned_topic) >= 2 else f"Generated {doc_type.upper()} Document"
 
     # If user says "isi ko pdf banao" / "convert this to pdf" / "above answer", use the last assistant message directly!
     refers_previous = bool(re.search(
@@ -248,9 +258,9 @@ def _maybe_auto_create_document(
     if not body_content:
         try:
             prompt = (
-                f"Write clean, well-structured plain text content for a {doc_type.upper()} document titled '{title}'. "
-                f"User request: {q}. "
-                + ("Format as comma-separated rows with header on line 1." if doc_type in {"csv", "xlsx"} else "Do not use markdown code fences.")
+                f"Write the full, clean plain-text content requested by the user: '{q}'. "
+                f"Document title: '{title}'. "
+                + ("Format as comma-separated rows with header on line 1." if doc_type in {"csv", "xlsx"} else "Do not use markdown code fences or meta commentary.")
             )
             llm_resp = llm_brain.generate([{"role": "user", "content": prompt}], temperature=0.4, max_tokens=800)
             candidate = (llm_resp.content or "").strip()
