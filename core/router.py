@@ -231,7 +231,11 @@ def _maybe_auto_create_document(
             for msg in reversed(history):
                 if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
                     prev_text = re.sub(r"<think>[\s\S]*?</think>", "", str(msg.get("content")), flags=re.IGNORECASE).strip()
-                    if prev_text and "Gemini AI is currently unavailable" not in prev_text:
+                    if (
+                        prev_text
+                        and "Gemini AI is currently unavailable" not in prev_text
+                        and "has been generated automatically!" not in prev_text
+                    ):
                         body_content = prev_text
                         if not title_match:
                             first_line = next((ln.strip("#* ") for ln in prev_text.splitlines() if ln.strip()), "")
@@ -466,6 +470,7 @@ class RequestRouter:
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
         messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
+        rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
         from ai.llm.factory import generate_offline_code as _gen_offline
         if _gen_offline(query) is not None:
             rag_sources = []
@@ -708,6 +713,7 @@ class RequestRouter:
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
         messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
+        rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
         from ai.llm.factory import generate_offline_code as _gen_offline
         if _gen_offline(query) is not None:
             rag_sources = []
