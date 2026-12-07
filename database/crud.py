@@ -147,6 +147,10 @@ def add_message(conversation_id: str, role: str, content: str, modality: str = "
                 update_fields = {"updated_at": now_str}
                 if user_id and conv.get("user_id") in (None, SYSTEM_SCOPE):
                     update_fields["user_id"] = owner_id
+                if role == "user" and (conv.get("title") or "").strip() in ("", "Web Chat", "API Chat", "New Conversation", "New Chat Session"):
+                    auto_title = (content[:45] + "...") if len(content) > 45 else content
+                    if auto_title.strip():
+                        update_fields["title"] = auto_title.strip()
                 db.conversations.update_one({"id": conversation_id}, {"$set": update_fields})
 
             # 2. Insert message document
@@ -169,7 +173,7 @@ def add_message(conversation_id: str, role: str, content: str, modality: str = "
         cursor = conn.cursor()
         
         # 1. Guarantee conversation exists in database
-        cursor.execute("SELECT id, user_id FROM conversations WHERE id = ?", (conversation_id,))
+        cursor.execute("SELECT id, user_id, title FROM conversations WHERE id = ?", (conversation_id,))
         existing_conv = cursor.fetchone()
         if not existing_conv:
             title = (content[:45] + "...") if len(content) > 45 else content
@@ -180,10 +184,26 @@ def add_message(conversation_id: str, role: str, content: str, modality: str = "
                 (conversation_id, owner_id, title)
             )
         else:
+            new_title = None
+            if role == "user" and (existing_conv["title"] or "").strip() in ("", "Web Chat", "API Chat", "New Conversation", "New Chat Session"):
+                auto_title = (content[:45] + "...") if len(content) > 45 else content
+                if auto_title.strip():
+                    new_title = auto_title.strip()
             if user_id and (existing_conv["user_id"] is None or existing_conv["user_id"] == SYSTEM_SCOPE):
+                if new_title:
+                    cursor.execute(
+                        "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP, user_id = ?, title = ? WHERE id = ?",
+                        (owner_id, new_title, conversation_id)
+                    )
+                else:
+                    cursor.execute(
+                        "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP, user_id = ? WHERE id = ?",
+                        (owner_id, conversation_id)
+                    )
+            elif new_title:
                 cursor.execute(
-                    "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP, user_id = ? WHERE id = ?",
-                    (owner_id, conversation_id)
+                    "UPDATE conversations SET updated_at = CURRENT_TIMESTAMP, title = ? WHERE id = ?",
+                    (new_title, conversation_id)
                 )
             else:
                 cursor.execute(

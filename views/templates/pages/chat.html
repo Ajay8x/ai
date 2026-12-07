@@ -965,7 +965,7 @@
             } else {
                 messages.forEach(message => {
                     const role = message.role === 'user' ? 'user' : 'assistant';
-                    appendFullMsg(role, message.content || '');
+                    appendFullMsg(role, message.content || '', message.id || '');
                 });
                 attachCodeCopyButtons(feed);
                 attachCodeRunButtons(feed);
@@ -1503,18 +1503,36 @@
         }
     }
 
-    function appendFullMsg(role, content) {
+    function copyReplyId(id) {
+        if (!id) return;
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(id).then(() => {
+                if (window.showToast) window.showToast(`Copied Reply ID: ${id}`, 'success');
+            }).catch(() => {
+                if (window.showToast) window.showToast(`Reply ID: ${id}`, 'info');
+            });
+        } else if (window.showToast) {
+            window.showToast(`Reply ID: ${id}`, 'info');
+        }
+    }
+
+    function appendFullMsg(role, content, customMsgId = '') {
         const feed = document.getElementById('fullChatFeed');
         const row = document.createElement('div');
         row.className = `chat-msg-row ${role}`;
 
         const isUser = role === 'user';
+        const msgId = (customMsgId || `${isUser ? 'usr' : 'rep'}_${Math.random().toString(36).substring(2, 8)}_${Date.now().toString(36)}`).trim();
+        const shortMsgId = msgId.length > 14 ? msgId.substring(0, 12) + '..' : msgId;
+        row.dataset.messageId = msgId;
+
         const avatarHtml = isUser
             ? `<div class="chat-avatar user"><i class="fa-solid fa-user"></i></div>`
             : `<div class="chat-avatar assistant"><i class="fa-solid fa-bolt"></i></div>`;
 
         const nameLabel = isUser ? 'You' : 'AJAX AI ⚡';
         const timeStr = formatCurrentTime();
+        const msgIdBadge = `<span class="chat-msg-id-pill" onclick="copyReplyId('${msgId}')" title="Full ID: ${msgId} (Click to copy)" style="cursor:pointer; font-family:var(--font-mono); font-size:10px; color:var(--text-dim); background:rgba(255,255,255,0.05); border:1px solid var(--border-subtle); padding:1px 6px; border-radius:999px;">#${shortMsgId}</span>`;
 
         let innerContent = '';
         if (isUser) {
@@ -1550,6 +1568,7 @@
             <div class="chat-msg-bubble">
                 <div class="chat-msg-meta">
                     <span style="font-weight:700; color:${isUser ? 'var(--accent-cyan)' : 'var(--accent-cyan)'};">${nameLabel}</span>
+                    ${msgIdBadge}
                     <span>${timeStr}</span>
                 </div>
                 ${innerContent}
