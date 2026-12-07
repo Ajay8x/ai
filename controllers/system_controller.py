@@ -270,7 +270,7 @@ async def run_python_code_endpoint(payload: Dict[str, Any], current_user: Dict[s
     import time
 
     code = str((payload or {}).get("code") or "")
-    use_sandbox = bool((payload or {}).get("sandbox", True))
+    use_sandbox = bool((payload or {}).get("sandbox", False))
     stdin_data = str((payload or {}).get("stdin") or "\n\n\n\n\n")
     if not code.strip():
         raise HTTPException(status_code=400, detail="Code is required.")

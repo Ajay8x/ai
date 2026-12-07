@@ -494,7 +494,7 @@
             </div>
             <div class="chat-header-actions">
                 <button type="button" class="chat-action-btn" id="chatSandboxToggleBtn" onclick="toggleChatSandbox()" title="Toggle Python Sandbox ON/OFF (Turn OFF for scripts using input() or GUI)">
-                    <i class="fa-solid fa-shield-halved" style="color:var(--accent-emerald);"></i><span id="chatSandboxLabel">Sandbox: ON</span>
+                    <i class="fa-solid fa-shield-halved" style="color:var(--accent-amber);"></i><span id="chatSandboxLabel">Sandbox: OFF</span>
                 </button>
                 <button class="chat-action-btn" onclick="clearCurrentChat()" title="Clear this chat feed">
                     <i class="fa-solid fa-trash-can"></i><span>Clear</span>
@@ -1017,6 +1017,15 @@
     function createNewSession() {
         const newId = 'conv_' + Math.random().toString(36).substring(2, 9) + '_' + Date.now();
         window.ajaxState.setConversationId(newId);
+        // Reset Voice Mode and Sandbox to OFF on every new session
+        voiceConversationMode = false;
+        setVoiceModeUI('off');
+        if (window.stopActiveSpeech) window.stopActiveSpeech();
+        if (window.ajaxState && typeof window.ajaxState.setVoiceEnabled === 'function') {
+            window.ajaxState.setVoiceEnabled(false);
+        }
+        localStorage.setItem('ajax_sandbox_enabled', 'false');
+        syncChatSandboxUI();
         updateSessionBadge();
         document.getElementById('fullChatFeed').innerHTML = `
             <div class="chat-msg-row assistant">
@@ -1263,7 +1272,7 @@
     }
 
     function isChatSandboxEnabled() {
-        return localStorage.getItem('ajax_sandbox_enabled') !== 'false';
+        return localStorage.getItem('ajax_sandbox_enabled') === 'true';
     }
 
     function syncChatSandboxUI() {
