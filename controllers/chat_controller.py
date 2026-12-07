@@ -37,6 +37,8 @@ async def process_chat_message(req: ChatRequest, current_user: Dict[str, Any] = 
         language=req.language or "en",
         user_id=user_id,
         active_document=req.active_document,
+        referenced_id=req.referenced_id,
+        referenced_content=req.referenced_content,
     )
     return JSONResponse(content=result, status_code=200)
 
@@ -59,6 +61,8 @@ async def process_chat_message_stream(req: ChatRequest, current_user: Dict[str, 
             language=req.language or "en",
             user_id=user_id,
             active_document=req.active_document,
+            referenced_id=req.referenced_id,
+            referenced_content=req.referenced_content,
         ),
         media_type="text/event-stream",
         headers={

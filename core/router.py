@@ -190,6 +190,8 @@ def _maybe_auto_create_document(
     language: str = "en",
     conversation_id: Optional[str] = None,
     user_id: Optional[str] = None,
+    referenced_id: Optional[str] = None,
+    referenced_content: Optional[str] = None,
 ) -> Optional[Dict[str, Any]]:
     """Auto-execute DocumentCreator when the user explicitly asks to create/generate a downloadable document."""
     import re
@@ -219,39 +221,57 @@ def _maybe_auto_create_document(
     if title_match:
         title = title_match.group(1).strip()
     else:
+        cleaned_topic = re.sub(r"#?(?:rep|usr)_[a-z0-9_]+\b", " ", q, flags=re.IGNORECASE)
         cleaned_topic = re.sub(
-            r"\b(please|ok|okay|create|generate|make|build|export|convert|give\s+me|give|send|download|write|banao|bana\s*do|de\s*do|chahiye|a|an|the|in|as|to|into|for|me|document|file|report|pdf|docx|word|xlsx|excel|pptx|powerpoint|csv|json|html|markdown|md|txt)\b",
+            r"\b(please|ok|okay|create|generate|make|build|export|convert|give\s+me|give|send|download|write|banao|bana\s*do|de\s*do|chahiye|isi\s*ka|isi\s*ko|iska|isko|is\s*ka|is\s*ko|a|an|the|in|as|to|into|for|me|document|file|report|pdf|docx|word|xlsx|excel|pptx|powerpoint|csv|json|html|markdown|md|txt)\b",
             " ",
-            q,
+            cleaned_topic,
             flags=re.IGNORECASE,
         )
         cleaned_topic = re.sub(r"\s+", " ", cleaned_topic).strip(" .,-:;")
         title = cleaned_topic.title()[:70] if len(cleaned_topic) >= 2 else f"Generated {doc_type.upper()} Document"
 
-    # If user says "isi ko pdf banao" / "convert this to pdf" / "above answer", use the last assistant message directly!
-    refers_previous = bool(re.search(
-        r"\b(isi\s*ko|isko|is\s*ko|iska|is\s*answer|this|that|above|previous|last\s*(?:answer|response|message|reply)|upar\s*wala|pehle\s*wala)\b",
+    # Resolve referenced reply/message content when user cites a Reply ID or says "isi ka/ko pdf banao"
+    has_msg_ref = bool(referenced_content and referenced_content.strip()) or bool(
+        re.search(r"#?(?:rep|usr)_[a-z0-9_]+\b", ql)
+    )
+    refers_previous = has_msg_ref or bool(re.search(
+        r"\b(isi\s*k[ao]|isko|iska|is\s*k[ao]|is\s*answer|this|that|above|previous|last\s*(?:answer|response|message|reply)|upar\s*wala|pehle\s*wala)\b",
         ql,
     ))
     body_content = ""
-    if refers_previous and conversation_id:
+    if referenced_content and referenced_content.strip():
+        clean_ref = re.sub(r"<think>[\s\S]*?</think>", "", referenced_content, flags=re.IGNORECASE).strip()
+        if clean_ref:
+            body_content = clean_ref
+            if not title_match and title.startswith("Generated "):
+                first_line = next((ln.strip("#* `") for ln in clean_ref.splitlines() if ln.strip()), "")
+                if first_line and len(first_line) <= 70:
+                    title = first_line
+    elif refers_previous and conversation_id:
         try:
             from database.crud import get_conversation_messages
-            history = get_conversation_messages(conversation_id, limit=10, user_id=user_id)
-            for msg in reversed(history):
-                if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
-                    prev_text = re.sub(r"<think>[\s\S]*?</think>", "", str(msg.get("content")), flags=re.IGNORECASE).strip()
-                    if (
-                        prev_text
-                        and "Gemini AI is currently unavailable" not in prev_text
-                        and "has been generated automatically!" not in prev_text
-                    ):
-                        body_content = prev_text
-                        if not title_match:
-                            first_line = next((ln.strip("#* ") for ln in prev_text.splitlines() if ln.strip()), "")
-                            if first_line and len(first_line) <= 70:
-                                title = first_line
+            history = get_conversation_messages(conversation_id, limit=15, user_id=user_id)
+            if referenced_id:
+                for msg in reversed(history):
+                    if str(msg.get("id") or "") == str(referenced_id) and (msg.get("content") or "").strip():
+                        body_content = re.sub(r"<think>[\s\S]*?</think>", "", str(msg.get("content")), flags=re.IGNORECASE).strip()
                         break
+            if not body_content:
+                for msg in reversed(history):
+                    if msg.get("role") == "assistant" and (msg.get("content") or "").strip():
+                        prev_text = re.sub(r"<think>[\s\S]*?</think>", "", str(msg.get("content")), flags=re.IGNORECASE).strip()
+                        if (
+                            prev_text
+                            and "Gemini AI is currently unavailable" not in prev_text
+                            and "has been generated automatically!" not in prev_text
+                        ):
+                            body_content = prev_text
+                            break
+            if body_content and not title_match and title.startswith("Generated "):
+                first_line = next((ln.strip("#* `") for ln in body_content.splitlines() if ln.strip()), "")
+                if first_line and len(first_line) <= 70:
+                    title = first_line
         except Exception:
             pass
 
@@ -351,6 +371,8 @@ class RequestRouter:
         language: str = "en",
         user_id: Optional[str] = None,
         active_document: Optional[str] = None,
+        referenced_id: Optional[str] = None,
+        referenced_content: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Main query orchestration pipeline:
@@ -400,7 +422,14 @@ class RequestRouter:
         add_training_example(raw_text=query, intent=intent, entities=entities, confidence=confidence, source=modality, user_id=user_id)
 
         # Step 1.5: Auto-run document creation when user explicitly asks to create PDF/DOCX/XLSX/PPTX/etc.
-        auto_doc = _maybe_auto_create_document(query, language=language, conversation_id=conversation_id, user_id=user_id)
+        auto_doc = _maybe_auto_create_document(
+            query,
+            language=language,
+            conversation_id=conversation_id,
+            user_id=user_id,
+            referenced_id=referenced_id,
+            referenced_content=referenced_content,
+        )
         if auto_doc is not None:
             thought = _format_fast_path_thought(query, "CREATE_DOCUMENT", 1.0, tool="create_document", entities={"doc_type": auto_doc["filename"].split(".")[-1]}, language=language)
             resp_text = (thought + auto_doc["text"]) if thought else auto_doc["text"]
@@ -478,6 +507,9 @@ class RequestRouter:
         else:
             rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
+        if referenced_content and referenced_content.strip():
+            ref_tag = f" ({referenced_id})" if referenced_id else ""
+            effective_query = f"[Referenced Message{ref_tag}]:\n{referenced_content[:8000]}\n\nUser request: {effective_query}"
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
         messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
         rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])
@@ -602,6 +634,8 @@ class RequestRouter:
         language: str = "en",
         user_id: Optional[str] = None,
         active_document: Optional[str] = None,
+        referenced_id: Optional[str] = None,
+        referenced_content: Optional[str] = None,
     ):
         """
         Streaming query pipeline:
@@ -650,7 +684,14 @@ class RequestRouter:
         yield f"data: {json.dumps({'type': 'meta', 'intent': intent, 'confidence': confidence, 'tool': direct_tool})}\n\n"
 
         # Auto-run document creation in stream mode as well
-        auto_doc = _maybe_auto_create_document(query, language=language, conversation_id=conversation_id, user_id=user_id)
+        auto_doc = _maybe_auto_create_document(
+            query,
+            language=language,
+            conversation_id=conversation_id,
+            user_id=user_id,
+            referenced_id=referenced_id,
+            referenced_content=referenced_content,
+        )
         if auto_doc is not None:
             thought = _format_fast_path_thought(query, "CREATE_DOCUMENT", 1.0, tool="create_document", entities={"doc_type": auto_doc["filename"].split(".")[-1]}, language=language)
             full_resp = (thought + auto_doc["text"]) if thought else auto_doc["text"]
@@ -721,6 +762,9 @@ class RequestRouter:
 
         # Streaming LLM Response
         effective_query = norm_query if (norm_query and norm_query != query.lower().strip()) else query
+        if referenced_content and referenced_content.strip():
+            ref_tag = f" ({referenced_id})" if referenced_id else ""
+            effective_query = f"[Referenced Message{ref_tag}]:\n{referenced_content[:8000]}\n\nUser request: {effective_query}"
         intent_ctx = f"Predicted Intent: {intent} (Confidence: {confidence:.2f})" + (f", Entities: {json.dumps(entities)}" if entities else "")
         messages = context_manager.build_context(conversation_id, effective_query, user_id=user_id, language=language, intent_context=intent_ctx, active_document=active_document)
         rag_sources = list(getattr(context_manager, "last_rag_sources", []) or [])

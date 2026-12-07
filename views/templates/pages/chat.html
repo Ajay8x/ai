@@ -1386,6 +1386,27 @@
             reqHeaders['Authorization'] = 'Bearer ' + localToken;
         }
 
+        // Resolve any referenced Reply/Message ID (e.g., rep_xxx) from the live chat feed
+        let referencedId = null;
+        let referencedContent = null;
+        const idMatches = text.match(/#?((?:rep|usr)_[a-z0-9_]+|[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/ig);
+        if (idMatches && idMatches.length) {
+            const rows = Array.from(document.querySelectorAll('#fullChatFeed .chat-msg-row[data-message-id]'));
+            for (const rawTok of idMatches) {
+                const tok = rawTok.replace(/^#/, '').toLowerCase();
+                const matchedRow = rows.find(r => (r.dataset.messageId || '').toLowerCase() === tok);
+                if (matchedRow) {
+                    const contentEl = matchedRow.querySelector('.message-content');
+                    const extracted = (contentEl && (contentEl.dataset.feedbackText || contentEl.innerText || '')).trim();
+                    if (extracted) {
+                        referencedId = matchedRow.dataset.messageId;
+                        referencedContent = extracted.slice(0, 20000);
+                        break;
+                    }
+                }
+            }
+        }
+
         try {
             const response = await fetch('/api/chat/stream', {
                 method: 'POST',
@@ -1397,7 +1418,9 @@
                     language: window.ajaxState.getLanguage(),
                     web_search: document.getElementById('webSearchToggle').checked,
                     active_document: document.getElementById('activeDocumentSelect')?.value || null,
-                    modality: 'web_stream'
+                    modality: 'web_stream',
+                    referenced_id: referencedId,
+                    referenced_content: referencedContent
                 })
             });
 

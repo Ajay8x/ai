@@ -12,6 +12,8 @@ class ChatRequest(BaseModel):
     web_search: Optional[bool] = Field(False, description="Whether to force live web search")
     language: Optional[str] = Field("en", pattern="^(en|hi)$", description="Preferred response language: 'en' or 'hi'")
     active_document: Optional[str] = Field(None, max_length=512, description="Optional user-selected RAG document source/name")
+    referenced_id: Optional[str] = Field(None, max_length=128, description="Optional referenced message/reply ID")
+    referenced_content: Optional[str] = Field(None, max_length=25000, description="Optional referenced message/reply content")
 
 class ChatResponse(BaseModel):
     response: str
