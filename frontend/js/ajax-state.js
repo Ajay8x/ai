@@ -10,7 +10,7 @@
 
     class AjaxStateManager {
         constructor() {
-            this.conversationId = localStorage.getItem(STORAGE_KEY_CONV) || '';
+            this.conversationId = this._extractUrlConversationId() || localStorage.getItem(STORAGE_KEY_CONV) || '';
             this.language = localStorage.getItem(STORAGE_KEY_LANG) || 'en';
             this.voiceEnabled = localStorage.getItem(STORAGE_KEY_VOICE) === 'true';
             this.webSearchEnabled = localStorage.getItem(STORAGE_KEY_WEB) === 'true';
@@ -18,8 +18,32 @@
             // Ensure a valid conversation session exists or generate one
             if (!this.conversationId) {
                 this.conversationId = 'conv_' + Math.random().toString(36).substring(2, 11) + '_' + Date.now();
-                localStorage.setItem(STORAGE_KEY_CONV, this.conversationId);
             }
+            localStorage.setItem(STORAGE_KEY_CONV, this.conversationId);
+        }
+
+        _extractUrlConversationId() {
+            try {
+                const pathMatch = window.location.pathname.match(/^\/AJAX\/chat\/([^/?#]+)/i);
+                if (pathMatch && pathMatch[1]) {
+                    return decodeURIComponent(pathMatch[1]);
+                }
+                const params = new URLSearchParams(window.location.search);
+                return params.get('id') || params.get('chat_id') || '';
+            } catch (_) {
+                return '';
+            }
+        }
+
+        _syncUrlConversationId(id) {
+            try {
+                if (window.location.pathname.toLowerCase().startsWith('/ajax/chat') && id) {
+                    const targetUrl = `/AJAX/chat/${encodeURIComponent(id)}`;
+                    if (window.location.pathname !== targetUrl || window.location.search) {
+                        window.history.replaceState({ conversationId: id }, '', targetUrl);
+                    }
+                }
+            } catch (_) {}
         }
 
         getConversationId() {
@@ -30,6 +54,7 @@
             if (!id) return;
             this.conversationId = id;
             localStorage.setItem(STORAGE_KEY_CONV, id);
+            this._syncUrlConversationId(id);
             this._notify('conversation_change', { conversationId: id });
         }
 

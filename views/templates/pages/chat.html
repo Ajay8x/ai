@@ -476,8 +476,11 @@
         <!-- Top Toolbar with Actions -->
         <div class="chat-viewport-header">
             <div class="chat-viewport-title-group">
-                <span style="font-size:13px; font-weight:700; color:var(--text-main);"><i class="fa-solid fa-bolt" style="color:var(--accent-cyan); margin-right:6px;"></i>Session:</span>
-                <span class="chat-session-badge" id="chatActiveSessionId">conv_live</span>
+                <span style="font-size:13px; font-weight:700; color:var(--text-main);"><i class="fa-solid fa-bolt" style="color:var(--accent-cyan); margin-right:6px;"></i>Chat ID:</span>
+                <span class="chat-session-badge" id="chatActiveSessionId" onclick="copyCurrentChatId()" style="cursor:pointer;" title="Click to copy Chat ID">conv_live</span>
+                <button type="button" class="chat-action-btn" id="copyChatIdBtn" onclick="copyCurrentChatId()" title="Copy Chat ID" style="padding:3px 7px; font-size:11px;">
+                    <i class="fa-regular fa-copy"></i>
+                </button>
             </div>
             <div class="chat-model-control" title="Active generative model (Admins can switch live)">
                 <span class="chat-model-label"><i class="fa-solid fa-microchip"></i> Chat model</span>
@@ -914,19 +917,29 @@
             const res = await window.ajaxClient.get('/api/conversations');
             const list = document.getElementById('chatSessionsList');
             const activeId = window.ajaxState ? window.ajaxState.getConversationId() : '';
-            if (res.conversations && res.conversations.length > 0) {
-                list.innerHTML = res.conversations.map(c => `
-                    <div class="session-item-card ${(c.conversation_id || c.id) === activeId ? 'active' : ''}"
-                         onclick="switchSession('${c.conversation_id || c.id}'); toggleMobileChatDrawer(false);"
-                         title="${c.title || c.conversation_id || c.id}">
+            const convs = Array.isArray(res.conversations) ? res.conversations : [];
+            if (convs.length > 0) {
+                list.innerHTML = convs.map(c => {
+                    const sid = c.conversation_id || c.id || '';
+                    const shortSid = sid.length > 16 ? sid.substring(0, 14) + '...' : sid;
+                    return `
+                    <div class="session-item-card ${sid === activeId ? 'active' : ''}"
+                         onclick="switchSession('${sid}'); toggleMobileChatDrawer(false);"
+                         title="${c.title || sid} (ID: ${sid})">
                         <span class="session-item-icon"><i class="fa-regular fa-comment-dots"></i></span>
-                        <span class="session-item-title">${c.title || (c.conversation_id || c.id).substring(0, 20)}</span>
-                    </div>
-                `).join('');
+                        <div style="display:flex; flex-direction:column; min-width:0; flex:1;">
+                            <span class="session-item-title">${c.title || shortSid}</span>
+                            <span style="font-size:10px; font-family:var(--font-mono); color:var(--text-dim); opacity:0.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">#${sid}</span>
+                        </div>
+                    </div>`;
+                }).join('');
             } else {
                 list.innerHTML = '<div style="font-size:12px; color:var(--text-dim); padding:6px;">No past sessions found.</div>';
             }
-        } catch (_) {}
+            return convs;
+        } catch (_) {
+            return [];
+        }
     }
 
     async function loadConversationHistory(convId) {
@@ -981,8 +994,23 @@
         const badge = document.getElementById('chatActiveSessionId');
         if (badge && window.ajaxState) {
             const id = window.ajaxState.getConversationId();
-            badge.textContent = id.length > 18 ? id.substring(0, 16) + '...' : id;
-            badge.title = `Full ID: ${id}`;
+            badge.textContent = id;
+            badge.title = `Chat ID: ${id} (Click to copy)`;
+            if (typeof window.ajaxState._syncUrlConversationId === 'function') {
+                window.ajaxState._syncUrlConversationId(id);
+            }
+        }
+    }
+
+    async function copyCurrentChatId() {
+        if (!window.ajaxState) return;
+        const id = window.ajaxState.getConversationId();
+        if (!id) return;
+        try {
+            await navigator.clipboard.writeText(id);
+            if (window.showToast) window.showToast(`Copied Chat ID: ${id}`, 'success');
+        } catch (_) {
+            if (window.showToast) window.showToast(`Chat ID: ${id}`, 'info');
         }
     }
 
@@ -1819,13 +1847,24 @@
         }
     }
 
-    document.addEventListener('DOMContentLoaded', () => {
+    document.addEventListener('DOMContentLoaded', async () => {
         initDrawerResizer();
-        loadSessions();
+        const initialChatId = {{ (initial_chat_id or '') | tojson }};
+        if (initialChatId && window.ajaxState) {
+            window.ajaxState.setConversationId(initialChatId);
+        }
+        updateSessionBadge();
+        const convs = await loadSessions();
+        const activeId = window.ajaxState ? window.ajaxState.getConversationId() : '';
+        const hasSavedHistory = initialChatId || (Array.isArray(convs) && convs.some(c => (c.conversation_id || c.id) === activeId));
+        if (activeId && hasSavedHistory) {
+            const chips = document.getElementById('chatStarterChips');
+            if (chips) chips.style.display = 'none';
+            await loadConversationHistory(activeId);
+        }
         loadUserDocuments();
         syncChatModelSelector();
         syncChatSandboxUI();
-        updateSessionBadge();
         const welcomeEl = document.getElementById('welcomeTime');
         if (welcomeEl) welcomeEl.textContent = formatCurrentTime();
 

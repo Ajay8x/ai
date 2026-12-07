@@ -127,14 +127,20 @@ async def serve_dashboard_page(request: Request):
 
 # AI Chat Studio (Protected)
 @pages_router.get("/AJAX/chat", response_class=HTMLResponse)
-async def serve_chat_page(request: Request):
+@pages_router.get("/AJAX/chat/{chat_id}", response_class=HTMLResponse)
+async def serve_chat_page(request: Request, chat_id: Optional[str] = None):
     if auth_redirect := require_auth_page(request):
         return auth_redirect
 
+    resolved_chat_id = (chat_id or request.query_params.get("id") or request.query_params.get("chat_id") or "").strip()
     return templates.TemplateResponse(
         request=request,
         name="pages/chat.html",
-        context={"active_page": "chat", "code_runner_url": config.code_runner_url}
+        context={
+            "active_page": "chat",
+            "code_runner_url": config.code_runner_url,
+            "initial_chat_id": resolved_chat_id,
+        }
     )
 
 # Retired Routes Redirects
