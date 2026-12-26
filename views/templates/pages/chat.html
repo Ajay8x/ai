@@ -593,6 +593,9 @@
                 <button class="chat-action-btn" onclick="clearCurrentChat()" title="Clear this chat feed">
                     <i class="fa-solid fa-trash-can"></i><span>Clear</span>
                 </button>
+                <button class="chat-action-btn" onclick="exportChatPDF()" title="Export entire chat as Styled PDF">
+                    <i class="fa-solid fa-file-pdf" style="color:#fda4af;"></i><span>PDF</span>
+                </button>
                 <button class="chat-action-btn" onclick="exportChatMarkdown()" title="Export chat history as Markdown">
                     <i class="fa-solid fa-download"></i><span>Export</span>
                 </button>
@@ -1025,6 +1028,7 @@
                             <span class="session-item-title">${c.title || shortSid}</span>
                             <span style="font-size:10px; font-family:var(--font-mono); color:var(--text-dim); opacity:0.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">#${sid}</span>
                         </div>
+                        <button type="button" onclick="deleteSessionItem('${sid}', event)" title="Delete Chat" style="background:none; border:none; color:var(--text-dim); cursor:pointer; padding:2px 5px; font-size:11px; flex-shrink:0;">✕</button>
                     </div>`;
                 }).join('');
             } else {
@@ -1168,6 +1172,42 @@
         const chips = document.getElementById('chatStarterChips');
         if (chips) chips.style.display = 'flex';
         window.showToast('Chat feed cleared', 'info');
+    }
+
+    async function deleteSessionItem(sid, event) {
+        if (event) event.stopPropagation();
+        if (!sid || !confirm('Delete this chat session permanently?')) return;
+        try {
+            await window.ajaxClient.del(`/api/conversations/${encodeURIComponent(sid)}`);
+            if (window.ajaxState && window.ajaxState.getConversationId() === sid) {
+                createNewSession();
+            } else {
+                loadSessions();
+            }
+            if (window.showToast) window.showToast('Chat session deleted', 'info');
+        } catch (err) {
+            if (window.showToast) window.showToast(err.message || 'Could not delete session', 'error');
+        }
+    }
+
+    async function exportChatPDF() {
+        const cid = window.ajaxState ? window.ajaxState.getConversationId() : '';
+        if (!cid) return;
+        try {
+            if (window.showToast) window.showToast('Generating styled PDF...', 'info');
+            const res = await window.ajaxClient.post(`/api/conversations/${encodeURIComponent(cid)}/export-pdf`, {});
+            if (res && res.download_url) {
+                const a = document.createElement('a');
+                a.href = res.download_url;
+                a.download = res.filename || 'chat_export.pdf';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                if (window.showToast) window.showToast(`Downloaded ${res.filename || 'PDF'}`, 'success');
+            }
+        } catch (err) {
+            if (window.showToast) window.showToast(err.message || 'Send at least one message first to export PDF.', 'warning');
+        }
     }
 
     function exportChatMarkdown() {
@@ -1549,6 +1589,32 @@
                         if (dataStr === '[DONE]') break;
                         try {
                             const parsed = JSON.parse(dataStr);
+                            if (parsed.type === 'tool_start' && parsed.tool) {
+                                ind.textContent = `🔧 Running ${parsed.tool}...`;
+                                let toolTray = aiMsgDiv.parentElement.querySelector('.ajax-tool-steps');
+                                if (!toolTray) {
+                                    toolTray = document.createElement('div');
+                                    toolTray.className = 'ajax-tool-steps';
+                                    toolTray.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;';
+                                    aiMsgDiv.parentElement.insertBefore(toolTray, aiMsgDiv);
+                                }
+                                const pill = document.createElement('span');
+                                pill.dataset.toolName = parsed.tool;
+                                pill.style.cssText = 'font-size:11px; padding:3px 9px; border-radius:999px; background:rgba(0,242,254,0.1); border:1px solid rgba(0,242,254,0.3); color:var(--accent-cyan); font-family:var(--font-mono);';
+                                pill.innerHTML = `<i class="fa-solid fa-gear fa-spin"></i> ${parsed.tool}`;
+                                toolTray.appendChild(pill);
+                                scrollToBottom();
+                            }
+                            if (parsed.type === 'tool_result' && parsed.tool) {
+                                const toolTray = aiMsgDiv.parentElement.querySelector('.ajax-tool-steps');
+                                const pill = toolTray ? toolTray.querySelector(`[data-tool-name="${parsed.tool}"]`) : null;
+                                if (pill) {
+                                    pill.style.borderColor = parsed.success ? 'rgba(16,185,129,0.45)' : 'rgba(244,63,94,0.45)';
+                                    pill.style.color = parsed.success ? '#34d399' : '#fda4af';
+                                    pill.innerHTML = `<i class="fa-solid ${parsed.success ? 'fa-check' : 'fa-xmark'}"></i> ${parsed.tool}`;
+                                }
+                                ind.textContent = '⚡ Synthesizing...';
+                            }
                             if (Array.isArray(parsed.sources) && parsed.sources.length) {
                                 streamSources = parsed.sources;
                             }

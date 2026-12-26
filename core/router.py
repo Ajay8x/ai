@@ -775,16 +775,65 @@ class RequestRouter:
         full_text = ""
         emitted_text = ""
 
+        # Autonomous Antigravity-style Tool-Calling Loop for action/research/tool requests
+        action_tool_hints = (
+            "search", "research", "weather", "mausam", "forecast", "calendar", "event",
+            "reminder", "schedule", "note", "clipboard", "backup", "restore", "calculate",
+            "compute", "screenshot", "ocr", "screen", "volume", "mute", "ip ", "my ip",
+            "file", "folder", "read ", "find ", "timer", "alarm", "briefing", "heartbeat",
+            "health", "holiday", "currency", "convert", "earthquake", "iss", "remember", "recall",
+            "create", "generate", "make", "pdf", "docx", "xlsx", "pptx", "banao", "nikalo",
+            "dikhao", "batao", "check", "run ", "execute",
+        )
+        should_offer_tools = any(h in q_low for h in action_tool_hints) or bool(direct_tool)
+
         try:
-            stream_buffer = ""
-            for token in llm_brain.stream_generate(messages):
-                stream_buffer += token
-                cleaned = sanitize_model_output(stream_buffer)
-                delta = cleaned[len(emitted_text):] if cleaned.startswith(emitted_text) else cleaned
-                if delta:
-                    emitted_text = cleaned
-                    full_text = cleaned
-                    yield f"data: {json.dumps({'type': 'token', 'token': delta})}\n\n"
+            if should_offer_tools:
+                tool_schemas = registry.get_schemas()
+                tools_used = []
+                for _step in range(3):
+                    llm_resp = llm_brain.generate(messages, tools=tool_schemas)
+                    if not getattr(llm_resp, "tool_calls", None):
+                        pre_text = sanitize_model_output(getattr(llm_resp, "content", "") or "")
+                        if pre_text:
+                            full_text = pre_text
+                            import re as _re
+                            for p in _re.split(r"(\s+)", full_text):
+                                if p:
+                                    yield f"data: {json.dumps({'type': 'token', 'token': p})}\n\n"
+                        break
+
+                    step_outputs = []
+                    for tc in llm_resp.tool_calls:
+                        tools_used.append(tc.function_name)
+                        yield f"data: {json.dumps({'type': 'tool_start', 'tool': tc.function_name, 'args': tc.arguments})}\n\n"
+                        res = registry.execute_tool(
+                            tc.function_name,
+                            parameters=tc.arguments,
+                            confirmed_by_user=confirmed_by_user,
+                            user_id=user_id,
+                        )
+                        meta = res.metadata or {}
+                        yield f"data: {json.dumps({'type': 'tool_result', 'tool': tc.function_name, 'success': res.success, 'download_url': meta.get('download_url'), 'filename': meta.get('filename')})}\n\n"
+                        out_str = str(res.output) if res.success else f"Error: {res.error}"
+                        step_outputs.append(f"[Tool {tc.function_name} Result]: {out_str}")
+
+                    messages.append({"role": "assistant", "content": f"Executed tools: {', '.join(tools_used)}"})
+                    messages.append({"role": "user", "content": "\n\n".join(step_outputs) + "\n\nNow provide a clear, helpful final response using these tool results."})
+                else:
+                    # After 3 tool rounds, stream final synthesis
+                    pass
+
+            if not full_text.strip():
+                stream_buffer = ""
+                for token in llm_brain.stream_generate(messages):
+                    stream_buffer += token
+                    cleaned = sanitize_model_output(stream_buffer)
+                    delta = cleaned[len(emitted_text):] if cleaned.startswith(emitted_text) else cleaned
+                    if delta:
+                        emitted_text = cleaned
+                        full_text = cleaned
+                        yield f"data: {json.dumps({'type': 'token', 'token': delta})}\n\n"
         except Exception as e:
             ajax_logger.error(f"Streaming generation failed: {e}")
             full_text = "I couldn't complete that response right now. Please try again."
