@@ -144,6 +144,38 @@ async def delete_workspace_file(
     return {"success": True, "deleted": rel.replace("\\", "/")}
 
 
+@code_router.post("/pick-folder")
+async def pick_local_pc_folder(_current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Open a native Windows folder dialog on local PC and return the exact selected path."""
+    import subprocess
+    import sys
+
+    if os.environ.get("VERCEL"):
+        raise HTTPException(status_code=400, detail="Native folder dialog is only available on local PC.")
+
+    script = (
+        "import tkinter as tk; from tkinter import filedialog; "
+        "r = tk.Tk(); r.withdraw(); r.attributes('-topmost', True); "
+        "p = filedialog.askdirectory(title='Select PC Folder for AJAX IDE'); "
+        "print(p or '')"
+    )
+
+    def _ask():
+        return subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=120)
+
+    try:
+        proc = await run_in_threadpool(_ask)
+        chosen = (proc.stdout or "").strip()
+        if not chosen:
+            return {"cancelled": True, "path": ""}
+        resolved = _resolve_workspace_root(chosen)
+        return {"cancelled": False, "path": str(resolved)}
+    except HTTPException:
+        raise
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Folder picker failed: {exc}")
+
+
 _BLOCKED_TERMINAL_PATTERNS = (
     "format ", "diskpart", "bcdedit", "cipher /w", "shutdown", "restart-computer",
     "stop-computer", "reg delete hklm", "rm -rf /", "del /s /q c:\\", ".env",

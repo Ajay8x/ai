@@ -406,6 +406,25 @@ async function loadWorkspaceTree(customRoot = undefined) {
 }
 
 async function pickLocalPcFolder() {
+    // 1. On local PC, prefer native folder dialog so we get the exact full Windows path for CMD/PowerShell
+    try {
+        const res = await fetch('/api/code/pick-folder', { method: 'POST', credentials: 'same-origin' });
+        if (res.ok) {
+            const data = await res.json();
+            if (data.cancelled) return;
+            if (data.path) {
+                document.getElementById('coderRootInput').value = data.path;
+                localBrowserDirHandle = null;
+                localBrowserFileMap = null;
+                await loadWorkspaceTree(data.path);
+                document.getElementById('coderOutputBox').textContent = `Terminal CWD ready: ${data.path}`;
+                if (window.showToast) window.showToast(`Opened folder: ${data.path}`, 'success');
+                return;
+            }
+        }
+    } catch (_) {}
+
+    // 2. Cloud/Browser fallback (File System Access API)
     if (window.showDirectoryPicker) {
         try {
             const dirHandle = await window.showDirectoryPicker();
