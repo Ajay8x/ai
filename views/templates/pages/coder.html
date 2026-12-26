@@ -1,0 +1,263 @@
+{% extends "base.html" %}
+
+{% block title %}AJAX AI - Coding Agent & Project Workspace{% endblock %}
+{% block header_title %}Coding Agent & Project IDE{% endblock %}
+{% block header_subtitle %}Workspace File Explorer, Monaco Code Editor, Python Runner & AI Code Review{% endblock %}
+
+{% block content %}
+<style>
+.coder-grid {
+    display: grid;
+    grid-template-columns: 240px 1fr 340px;
+    gap: 12px;
+    height: calc(100vh - 115px);
+}
+.coder-panel {
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding: 12px;
+}
+.coder-tree {
+    flex: 1;
+    overflow-y: auto;
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+}
+.coder-file-btn {
+    width: 100%;
+    text-align: left;
+    background: none;
+    border: none;
+    color: var(--text-muted);
+    padding: 5px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.coder-file-btn:hover, .coder-file-btn.active {
+    background: rgba(0, 242, 254, 0.12);
+    color: var(--accent-cyan);
+}
+.coder-editor-wrap {
+    flex: 1;
+    min-height: 260px;
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    overflow: hidden;
+    position: relative;
+}
+.coder-fallback-ta {
+    width: 100%;
+    height: 100%;
+    background: #0b111d;
+    color: #e2e8f0;
+    border: none;
+    padding: 12px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    resize: none;
+    outline: none;
+}
+.coder-output {
+    margin-top: 8px;
+    max-height: 140px;
+    overflow-y: auto;
+    background: rgba(7, 11, 20, 0.9);
+    border: 1px solid var(--border-subtle);
+    border-radius: 8px;
+    padding: 8px 10px;
+    font-family: var(--font-mono);
+    font-size: 12px;
+    white-space: pre-wrap;
+}
+@media (max-width: 980px) {
+    .coder-grid { grid-template-columns: 1fr; height: auto; }
+    .coder-editor-wrap { min-height: 300px; }
+}
+</style>
+
+<div class="coder-grid">
+    <div class="glass-panel coder-panel">
+        <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--accent-cyan); display:flex; justify-content:space-between; align-items:center;">
+            <span><i class="fa-solid fa-folder-tree"></i> Project Explorer</span>
+            <button type="button" onclick="loadWorkspaceTree()" class="chat-action-btn" style="padding:2px 6px; font-size:11px;" title="Refresh files"><i class="fa-solid fa-rotate"></i></button>
+        </div>
+        <input type="text" id="coderFileFilter" oninput="filterCoderFiles(this.value)" placeholder="Filter files..." style="width:100%; box-sizing:border-box; padding:6px 8px; margin-bottom:8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+        <div class="coder-tree" id="coderFileTree">Loading workspace...</div>
+    </div>
+
+    <div class="glass-panel coder-panel">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
+            <span id="coderActiveFile" style="font-family:var(--font-mono); font-size:12px; color:var(--accent-cyan);">scratch.py</span>
+            <div style="display:flex; gap:6px; align-items:center;">
+                <button type="button" class="chat-action-btn" id="coderSandboxBtn" onclick="toggleCoderSandbox()">
+                    <i class="fa-solid fa-shield-halved" style="color:var(--accent-amber);"></i> <span id="coderSandboxLabel">Sandbox: OFF</span>
+                </button>
+                <button type="button" class="btn-primary" onclick="runCoderPython()" style="padding:5px 12px; font-size:12px;">
+                    <i class="fa-solid fa-play"></i> Run Python
+                </button>
+            </div>
+        </div>
+        <div class="coder-editor-wrap" id="coderEditorContainer">
+            <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false">print("Hello from AJAX AI Coding Workspace!")</textarea>
+        </div>
+        <div class="coder-output" id="coderOutputBox">Output will appear here...</div>
+    </div>
+
+    <div class="glass-panel coder-panel">
+        <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--accent-cyan);">
+            <i class="fa-solid fa-wand-magic-sparkles"></i> AI Coding Assistant
+        </div>
+        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+            <button type="button" class="chat-action-btn" onclick="askCoderAI('Explain what this code does clearly.')">Explain</button>
+            <button type="button" class="chat-action-btn" onclick="askCoderAI('Review this code for bugs, security issues, and improvements.')">Find Bugs</button>
+            <button type="button" class="chat-action-btn" onclick="askCoderAI('Refactor and optimize this code cleanly.')">Refactor</button>
+            <button type="button" class="chat-action-btn" onclick="askCoderAI('Write pytest unit tests for this code.')">Write Tests</button>
+        </div>
+        <div style="display:flex; gap:6px; margin-bottom:8px;">
+            <input type="text" id="coderPromptInput" placeholder="Ask AI about this code..." style="flex:1; min-width:0; padding:7px 9px; font-size:12px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+            <button type="button" class="btn-primary" onclick="askCoderAI()" style="padding:6px 10px; font-size:12px;">Ask</button>
+        </div>
+        <div id="coderAiResponse" style="flex:1; overflow-y:auto; font-size:12.5px; line-height:1.55; padding:8px; border-radius:8px; background:rgba(255,255,255,0.02); border:1px solid var(--border-subtle);">
+            Select a file or write code, then click Explain, Find Bugs, Refactor, or Write Tests.
+        </div>
+    </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs/loader.js"></script>
+<script>
+let monacoEditorInstance = null;
+let coderFilesCache = [];
+
+function getEditorCode() {
+    return monacoEditorInstance ? monacoEditorInstance.getValue() : document.getElementById('coderFallbackEditor').value;
+}
+function setEditorCode(code, lang = 'python') {
+    if (monacoEditorInstance) {
+        monacoEditorInstance.setValue(code);
+        if (window.monaco) monaco.editor.setModelLanguage(monacoEditorInstance.getModel(), lang);
+    } else {
+        document.getElementById('coderFallbackEditor').value = code;
+    }
+}
+
+function initMonacoIfAvailable() {
+    if (typeof require === 'undefined') return;
+    try {
+        require.config({ paths: { vs: 'https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs' } });
+        require(['vs/editor/editor.main'], () => {
+            const container = document.getElementById('coderEditorContainer');
+            const initial = document.getElementById('coderFallbackEditor').value;
+            container.innerHTML = '';
+            monacoEditorInstance = monaco.editor.create(container, {
+                value: initial,
+                language: 'python',
+                theme: document.body.classList.contains('light-theme') ? 'vs' : 'vs-dark',
+                automaticLayout: true,
+                minimap: { enabled: false },
+                fontSize: 13
+            });
+        });
+    } catch (_) {}
+}
+
+async function loadWorkspaceTree() {
+    const tree = document.getElementById('coderFileTree');
+    try {
+        const res = await fetch('/api/code/tree', { credentials: 'same-origin' });
+        const data = await res.json();
+        coderFilesCache = data.files || [];
+        renderCoderTree(coderFilesCache);
+    } catch (_) {
+        tree.textContent = 'Failed to load workspace tree.';
+    }
+}
+
+function renderCoderTree(files) {
+    const tree = document.getElementById('coderFileTree');
+    tree.innerHTML = files.map(f => `<button type="button" class="coder-file-btn" onclick="openCoderFile('${f}')" title="${f}">${f}</button>`).join('') || 'No files found.';
+}
+
+function filterCoderFiles(q) {
+    const ql = String(q || '').toLowerCase();
+    renderCoderTree(coderFilesCache.filter(f => f.toLowerCase().includes(ql)));
+}
+
+async function openCoderFile(relPath) {
+    try {
+        const res = await fetch(`/api/code/file?path=${encodeURIComponent(relPath)}`, { credentials: 'same-origin' });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Could not open file');
+        document.getElementById('coderActiveFile').textContent = data.path;
+        const ext = (data.path.split('.').pop() || '').toLowerCase();
+        const langMap = { py: 'python', js: 'javascript', ts: 'typescript', html: 'html', css: 'css', json: 'json', md: 'markdown', sql: 'sql' };
+        setEditorCode(data.content || '', langMap[ext] || 'plaintext');
+    } catch (err) {
+        if (window.showToast) window.showToast(err.message, 'error');
+    }
+}
+
+function isCoderSandboxOn() {
+    return localStorage.getItem('ajax_sandbox_enabled') === 'true';
+}
+function toggleCoderSandbox() {
+    const next = !isCoderSandboxOn();
+    localStorage.setItem('ajax_sandbox_enabled', String(next));
+    document.getElementById('coderSandboxLabel').textContent = next ? 'Sandbox: ON' : 'Sandbox: OFF';
+}
+
+async function runCoderPython() {
+    const box = document.getElementById('coderOutputBox');
+    box.textContent = 'Running...';
+    try {
+        const res = await fetch('/api/code/run', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ code: getEditorCode(), sandbox: isCoderSandboxOn() })
+        });
+        const data = await res.json();
+        box.textContent = [data.stdout, data.stderr, data.error].filter(Boolean).join('\n') || '(No output)';
+    } catch (err) {
+        box.textContent = `Error: ${err.message}`;
+    }
+}
+
+async function askCoderAI(presetPrompt = '') {
+    const input = document.getElementById('coderPromptInput');
+    const q = presetPrompt || (input.value || '').trim();
+    if (!q) return;
+    if (!presetPrompt) input.value = '';
+    const out = document.getElementById('coderAiResponse');
+    out.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Analyzing code...';
+    const fname = document.getElementById('coderActiveFile').textContent;
+    const code = getEditorCode().slice(0, 8000);
+    try {
+        const res = await fetch('/api/chat', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                query: `${q}\n\nFile: ${fname}\n\`\`\`\n${code}\n\`\`\``,
+                language: window.ajaxState ? window.ajaxState.getLanguage() : 'en',
+                modality: 'coder_ide'
+            })
+        });
+        const data = await res.json();
+        const text = data.response || data.detail || 'No response.';
+        out.innerHTML = window.renderMarkdown ? window.renderMarkdown(text) : text;
+    } catch (err) {
+        out.textContent = `Error: ${err.message}`;
+    }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.getElementById('coderSandboxLabel').textContent = isCoderSandboxOn() ? 'Sandbox: ON' : 'Sandbox: OFF';
+    initMonacoIfAvailable();
+    loadWorkspaceTree();
+});
+</script>
+{% endblock %}

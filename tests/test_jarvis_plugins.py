@@ -9,6 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ai.neural.intent_classifier import intent_classifier
 from core.router import _maybe_auto_create_document
 from database.crud import create_conversation, get_conversation, update_conversation, delete_conversation
+from controllers.code_controller import list_workspace_files, read_workspace_file
 from controllers.system_controller import get_system_connectivity, get_proactive_alerts
 from plugins.advanced_tools.advanced_tools_plugin import (
     CreateZipArchiveTool,
@@ -152,6 +153,21 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
         self.assertIn("recommended_mode", conn)
         alerts = asyncio.run(get_proactive_alerts({"id": "pytest-user", "role": "user"}))
         self.assertIn("alerts", alerts)
+
+    def test_coder_workspace_tree_and_security(self):
+        import asyncio
+        from fastapi import HTTPException
+        tree = asyncio.run(list_workspace_files({"id": "pytest-user", "role": "user"}))
+        self.assertIn("main.py", tree["files"])
+        self.assertFalse(any(".env" in f for f in tree["files"]))
+
+        f_data = asyncio.run(read_workspace_file("main.py", {"id": "pytest-user", "role": "user"}))
+        self.assertIn("start_server", f_data["content"])
+
+        with self.assertRaises(HTTPException):
+            asyncio.run(read_workspace_file(".env", {"id": "pytest-user", "role": "user"}))
+        with self.assertRaises(HTTPException):
+            asyncio.run(read_workspace_file("../secret.txt", {"id": "pytest-user", "role": "user"}))
 
 
 if __name__ == "__main__":

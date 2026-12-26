@@ -143,6 +143,19 @@ async def serve_chat_page(request: Request, chat_id: Optional[str] = None):
         }
     )
 
+
+# Coding Agent & Project Workspace (Protected)
+@pages_router.get("/AJAX/coder", response_class=HTMLResponse)
+async def serve_coder_page(request: Request):
+    if auth_redirect := require_auth_page(request):
+        return auth_redirect
+
+    return templates.TemplateResponse(
+        request=request,
+        name="pages/coder.html",
+        context={"active_page": "coder"}
+    )
+
 # Retired Routes Redirects
 @pages_router.get("/AJAX/tools", response_class=RedirectResponse)
 @pages_router.get("/AJAX/tools/{tool_slug:path}", response_class=RedirectResponse)
