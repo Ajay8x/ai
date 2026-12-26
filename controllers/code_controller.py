@@ -96,6 +96,34 @@ async def save_workspace_file(
     return {"success": True, "path": rel.replace("\\", "/"), "bytes": len(content.encode("utf-8"))}
 
 
+@code_router.post("/create")
+async def create_workspace_entry(
+    payload: Dict[str, Any],
+    _current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Create a new file or folder inside the user-selected PC folder."""
+    rel = str((payload or {}).get("path") or "").strip().lstrip("/\\")
+    root = str((payload or {}).get("root") or "").strip()
+    kind = str((payload or {}).get("kind") or "file").strip().lower()
+    if not root:
+        raise HTTPException(status_code=400, detail="Open a PC folder path first.")
+    if not rel or ".." in rel or os.path.basename(rel).startswith(".env"):
+        raise HTTPException(status_code=400, detail="Invalid or restricted path.")
+    base_dir = _resolve_workspace_root(root)
+    target = (base_dir / rel).resolve()
+    if not str(target).startswith(str(base_dir)):
+        raise HTTPException(status_code=403, detail="Path escapes selected PC folder.")
+    if kind == "folder":
+        target.mkdir(parents=True, exist_ok=True)
+    else:
+        if target.suffix.lower() not in _ALLOWED_EXTS:
+            raise HTTPException(status_code=400, detail="Unsupported file extension.")
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if not target.exists():
+            target.write_text("", encoding="utf-8")
+    return {"success": True, "kind": kind, "path": rel.replace("\\", "/")}
+
+
 _BLOCKED_TERMINAL_PATTERNS = (
     "format ", "diskpart", "bcdedit", "cipher /w", "shutdown", "restart-computer",
     "stop-computer", "reg delete hklm", "rm -rf /", "del /s /q c:\\", ".env",

@@ -12,6 +12,19 @@
     gap: 12px;
     height: calc(100vh - 115px);
 }
+.coder-grid.explorer-hidden {
+    grid-template-columns: 1fr 340px;
+}
+.coder-grid.explorer-hidden #coderExplorerPanel {
+    display: none;
+}
+/* Hide main app sidebar in IDE for full-screen workspace; hamburger button still opens it */
+.app-sidebar:not(.open) {
+    display: none !important;
+}
+.hamburger-btn {
+    display: inline-flex !important;
+}
 .coder-panel {
     display: flex;
     flex-direction: column;
@@ -39,6 +52,26 @@
 }
 .coder-file-btn:hover, .coder-file-btn.active {
     background: rgba(0, 242, 254, 0.12);
+    color: var(--accent-cyan);
+}
+.coder-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+.coder-btn:hover {
+    background: rgba(0, 242, 254, 0.12);
+    border-color: rgba(0, 242, 254, 0.4);
     color: var(--accent-cyan);
 }
 .coder-tabs {
@@ -99,6 +132,26 @@
     font-size: 12px;
     white-space: pre-wrap;
 }
+.coder-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+.coder-btn:hover {
+    background: rgba(0, 242, 254, 0.12);
+    border-color: rgba(0, 242, 254, 0.4);
+    color: var(--accent-cyan);
+}
 .coder-tabs {
     display: flex;
     gap: 4px;
@@ -123,6 +176,26 @@
 .coder-tab.active {
     border-color: rgba(0, 242, 254, 0.45);
     background: rgba(0, 242, 254, 0.12);
+    color: var(--accent-cyan);
+}
+.coder-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border-subtle);
+    color: var(--text-main);
+    font-size: 11.5px;
+    font-weight: 600;
+    padding: 5px 9px;
+    border-radius: 7px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+.coder-btn:hover {
+    background: rgba(0, 242, 254, 0.12);
+    border-color: rgba(0, 242, 254, 0.4);
     color: var(--accent-cyan);
 }
 .coder-tabs {
@@ -157,32 +230,39 @@
 }
 </style>
 
-<div class="coder-grid">
-    <div class="glass-panel coder-panel">
-        <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--accent-cyan); display:flex; justify-content:space-between; align-items:center;">
-            <span><i class="fa-solid fa-folder-tree"></i> Project Explorer</span>
+<div class="coder-grid" id="coderMainGrid">
+    <div class="glass-panel coder-panel" id="coderExplorerPanel">
+        <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--accent-cyan); display:flex; justify-content:space-between; align-items:center; gap:4px; flex-wrap:wrap;">
+            <span><i class="fa-solid fa-folder-tree"></i> Explorer</span>
             <div style="display:flex; gap:4px;">
-                <button type="button" onclick="pickLocalPcFolder()" class="chat-action-btn" style="padding:2px 7px; font-size:11px; color:var(--accent-emerald);" title="Add/Open any folder from your PC"><i class="fa-solid fa-folder-plus"></i> PC Folder</button>
-                <button type="button" onclick="loadWorkspaceTree()" class="chat-action-btn" style="padding:2px 6px; font-size:11px;" title="Refresh files"><i class="fa-solid fa-rotate"></i></button>
+                <button type="button" onclick="createCoderItem('file')" class="coder-btn" style="padding:3px 7px; font-size:11px;" title="New File"><i class="fa-solid fa-file-circle-plus" style="color:var(--accent-cyan);"></i> +File</button>
+                <button type="button" onclick="createCoderItem('folder')" class="coder-btn" style="padding:3px 7px; font-size:11px;" title="New Folder"><i class="fa-solid fa-folder-plus" style="color:var(--accent-amber);"></i> +Folder</button>
+                <button type="button" onclick="pickLocalPcFolder()" class="coder-btn" style="padding:3px 7px; font-size:11px; color:var(--accent-emerald);" title="Browse PC Folder"><i class="fa-solid fa-folder-open"></i> PC</button>
+                <button type="button" onclick="loadWorkspaceTree()" class="coder-btn" style="padding:3px 6px; font-size:11px;" title="Refresh"><i class="fa-solid fa-rotate"></i></button>
             </div>
         </div>
         <input type="file" id="coderDirPicker" webkitdirectory directory multiple style="display:none;" onchange="handleFallbackDirSelect(this.files)">
         <div style="display:flex; gap:4px; margin-bottom:6px;">
-            <input type="text" id="coderRootInput" placeholder="PC folder path (e.g. C:\Projects\App)" style="flex:1; min-width:0; padding:5px 7px; font-size:11px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
-            <button type="button" onclick="loadWorkspaceTree(document.getElementById('coderRootInput').value)" class="chat-action-btn" style="padding:4px 8px; font-size:11px;" title="Open folder path">Open</button>
+            <input type="text" id="coderRootInput" placeholder="PC folder path (e.g. C:\Projects\App)" onkeydown="if(event.key==='Enter'){loadWorkspaceTree(this.value);}" style="flex:1; min-width:0; padding:6px 8px; font-size:11px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+            <button type="button" onclick="loadWorkspaceTree(document.getElementById('coderRootInput').value)" class="coder-btn" style="padding:5px 9px; font-size:11px;" title="Open folder path">Open</button>
         </div>
         <input type="text" id="coderFileFilter" oninput="filterCoderFiles(this.value)" placeholder="Filter files..." style="width:100%; box-sizing:border-box; padding:6px 8px; margin-bottom:8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
-        <div class="coder-tree" id="coderFileTree">Click <b>PC Folder</b> above to open a folder from your PC.</div>
+        <div class="coder-tree" id="coderFileTree">Click <b>PC</b> or enter a folder path above to open a PC folder.</div>
     </div>
 
     <div class="glass-panel coder-panel">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
-            <span id="coderActiveFile" style="font-family:var(--font-mono); font-size:12px; color:var(--accent-cyan);">scratch.py</span>
+            <div style="display:flex; align-items:center; gap:8px;">
+                <button type="button" class="coder-btn" id="coderToggleFilesBtn" onclick="toggleCoderExplorer()" title="Show / Hide Files Explorer">
+                    <i class="fa-solid fa-sidebar"></i><i class="fa-solid fa-folder-tree"></i> <span>Files</span>
+                </button>
+                <span id="coderActiveFile" style="font-family:var(--font-mono); font-size:12px; color:var(--accent-cyan);">scratch.py</span>
+            </div>
             <div style="display:flex; gap:6px; align-items:center;">
-                <button type="button" class="chat-action-btn" id="coderSaveBtn" onclick="saveActiveCoderFile()" title="Save changes to PC file">
+                <button type="button" class="coder-btn" id="coderSaveBtn" onclick="saveActiveCoderFile()" title="Save changes to PC file">
                     <i class="fa-solid fa-floppy-disk" style="color:var(--accent-cyan);"></i> Save
                 </button>
-                <button type="button" class="chat-action-btn" id="coderSandboxBtn" onclick="toggleCoderSandbox()">
+                <button type="button" class="coder-btn" id="coderSandboxBtn" onclick="toggleCoderSandbox()">
                     <i class="fa-solid fa-shield-halved" style="color:var(--accent-amber);"></i> <span id="coderSandboxLabel">Sandbox: OFF</span>
                 </button>
                 <button type="button" class="btn-primary" onclick="runCoderPython()" style="padding:5px 12px; font-size:12px;">
@@ -196,12 +276,12 @@
         </div>
         <div class="coder-output" id="coderOutputBox">Output will appear here...</div>
         <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
-            <select id="coderShellSelect" style="padding:5px 8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:#0b111d; color:var(--accent-cyan);">
+            <select id="coderShellSelect" style="padding:6px 8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:#0b111d; color:var(--accent-cyan);">
                 <option value="powershell">PowerShell</option>
                 <option value="cmd">CMD</option>
             </select>
-            <input type="text" id="coderTermInput" placeholder="Run CMD / PowerShell command in PC folder..." onkeydown="if(event.key==='Enter'){runCoderTerminal();}" style="flex:1; min-width:0; padding:6px 9px; font-size:12px; font-family:var(--font-mono); border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
-            <button type="button" class="chat-action-btn" onclick="runCoderTerminal()" style="padding:6px 10px; font-size:11.5px;"><i class="fa-solid fa-terminal"></i> Run</button>
+            <input type="text" id="coderTermInput" placeholder="Run CMD / PowerShell in opened folder..." onkeydown="if(event.key==='Enter'){runCoderTerminal();}" style="flex:1; min-width:0; padding:6px 9px; font-size:12px; font-family:var(--font-mono); border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+            <button type="button" class="coder-btn" onclick="runCoderTerminal()" style="padding:6px 10px; font-size:11.5px;"><i class="fa-solid fa-terminal"></i> Run</button>
         </div>
     </div>
 
@@ -209,18 +289,18 @@
         <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--accent-cyan);">
             <i class="fa-solid fa-wand-magic-sparkles"></i> AI Coding Assistant
         </div>
-        <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
-            <button type="button" class="chat-action-btn" onclick="askCoderAI('Explain what this code does clearly.')">Explain</button>
-            <button type="button" class="chat-action-btn" onclick="askCoderAI('Review this code for bugs, security issues, and improvements.')">Find Bugs</button>
-            <button type="button" class="chat-action-btn" onclick="askCoderAI('Refactor and optimize this code cleanly.')">Refactor</button>
-            <button type="button" class="chat-action-btn" onclick="askCoderAI('Write pytest unit tests for this code.')">Write Tests</button>
+        <div id="coderAiResponse" style="flex:1; overflow-y:auto; font-size:12.5px; line-height:1.55; padding:10px; border-radius:8px; background:rgba(255,255,255,0.02); border:1px solid var(--border-subtle); margin-bottom:8px;">
+            Select a file or write code, then ask AI below (Explain, Find Bugs, Refactor, or Write Tests).
         </div>
-        <div style="display:flex; gap:6px; margin-bottom:8px;">
-            <input type="text" id="coderPromptInput" placeholder="Ask AI about this code..." style="flex:1; min-width:0; padding:7px 9px; font-size:12px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
-            <button type="button" class="btn-primary" onclick="askCoderAI()" style="padding:6px 10px; font-size:12px;">Ask</button>
+        <div style="display:flex; flex-wrap:wrap; gap:5px; margin-bottom:8px;">
+            <button type="button" class="coder-btn" onclick="askCoderAI('Explain what this code does clearly.')">Explain</button>
+            <button type="button" class="coder-btn" onclick="askCoderAI('Review this code for bugs, security issues, and improvements.')">Find Bugs</button>
+            <button type="button" class="coder-btn" onclick="askCoderAI('Refactor and optimize this code cleanly.')">Refactor</button>
+            <button type="button" class="coder-btn" onclick="askCoderAI('Write pytest unit tests for this code.')">Write Tests</button>
         </div>
-        <div id="coderAiResponse" style="flex:1; overflow-y:auto; font-size:12.5px; line-height:1.55; padding:8px; border-radius:8px; background:rgba(255,255,255,0.02); border:1px solid var(--border-subtle);">
-            Select a file or write code, then click Explain, Find Bugs, Refactor, or Write Tests.
+        <div style="display:flex; gap:6px;">
+            <input type="text" id="coderPromptInput" placeholder="Ask AI anything about this code..." onkeydown="if(event.key==='Enter'){askCoderAI();}" style="flex:1; min-width:0; padding:8px 10px; font-size:12px; border-radius:7px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+            <button type="button" class="btn-primary" onclick="askCoderAI()" style="padding:7px 12px; font-size:12px;"><i class="fa-solid fa-paper-plane"></i></button>
         </div>
     </div>
 </div>
@@ -229,8 +309,16 @@
 <script>
 let monacoEditorInstance = null;
 let coderFilesCache = [];
+
+function toggleCoderExplorer() {
+    const grid = document.getElementById('coderMainGrid');
+    if (!grid) return;
+    const hidden = grid.classList.toggle('explorer-hidden');
+    localStorage.setItem('ajax_coder_explorer_hidden', hidden ? '1' : '0');
+}
 let coderActiveRoot = '';
 let localBrowserFileMap = null; // Map<relPath, File|FileSystemFileHandle> when opened via PC Folder picker
+let localBrowserDirHandle = null; // Root FileSystemDirectoryHandle when opened via PC Folder picker
 let openCoderTabs = new Map(); // relPath -> { content, lang }
 let activeCoderTabPath = 'scratch.py';
 
@@ -307,6 +395,7 @@ async function pickLocalPcFolder() {
                 }
             }
             await walk(dirHandle, '');
+            localBrowserDirHandle = dirHandle;
             localBrowserFileMap = map;
             coderFilesCache = Array.from(map.keys()).sort();
             document.getElementById('coderRootInput').value = `PC: ${dirHandle.name}`;
@@ -482,12 +571,65 @@ async function runCoderPython() {
     }
 }
 
+async function createCoderItem(kind) {
+    const label = kind === 'folder' ? 'folder path (e.g. src/utils)' : 'file name (e.g. app.py or src/main.py)';
+    const relPath = prompt(`Enter new ${label}:`);
+    if (!relPath || !relPath.trim()) return;
+    const cleanRel = relPath.trim().replace(/^[/\\]+/, '').replace(/\\/g, '/');
+
+    if (localBrowserDirHandle) {
+        try {
+            const parts = cleanRel.split('/').filter(Boolean);
+            let dir = localBrowserDirHandle;
+            for (let i = 0; i < parts.length - (kind === 'file' ? 1 : 0); i++) {
+                dir = await dir.getDirectoryHandle(parts[i], { create: true });
+            }
+            if (kind === 'file') {
+                const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+                localBrowserFileMap.set(cleanRel, fh);
+                coderFilesCache = Array.from(localBrowserFileMap.keys()).sort();
+                renderCoderTree(coderFilesCache);
+                await openCoderFile(cleanRel);
+            } else {
+                if (window.showToast) window.showToast(`Created folder: ${cleanRel}`, 'success');
+            }
+            return;
+        } catch (err) {
+            if (window.showToast) window.showToast(`Create failed: ${err.message}`, 'error');
+            return;
+        }
+    }
+
+    const rootPath = coderActiveRoot || (document.getElementById('coderRootInput').value || '').trim();
+    if (!rootPath || rootPath.startsWith('PC:')) {
+        if (window.showToast) window.showToast('Open a PC folder first using PC or Open button.', 'warning');
+        return;
+    }
+    try {
+        const res = await fetch('/api/code/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ path: cleanRel, root: rootPath, kind })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        await loadWorkspaceTree(rootPath);
+        if (kind === 'file') await openCoderFile(cleanRel);
+        if (window.showToast) window.showToast(`Created ${kind}: ${cleanRel}`, 'success');
+    } catch (err) {
+        if (window.showToast) window.showToast(err.message, 'error');
+    }
+}
+
 async function runCoderTerminal() {
     const input = document.getElementById('coderTermInput');
     const shellSel = document.getElementById('coderShellSelect');
     const box = document.getElementById('coderOutputBox');
     const cmd = (input.value || '').trim();
     if (!cmd) return;
+    const rawRoot = (document.getElementById('coderRootInput').value || '').trim();
+    const effectiveRoot = coderActiveRoot || (rawRoot && !rawRoot.startsWith('PC:') ? rawRoot : '');
     box.textContent = `> [${shellSel.value}] ${cmd}\nRunning...`;
     try {
         const res = await fetch('/api/code/terminal', {
@@ -497,7 +639,7 @@ async function runCoderTerminal() {
             body: JSON.stringify({
                 command: cmd,
                 shell: shellSel.value,
-                root: coderActiveRoot || ''
+                root: effectiveRoot
             })
         });
         const data = await res.json();
@@ -538,7 +680,7 @@ async function askCoderAI(presetPrompt = '') {
             bar.style.cssText = 'display:flex; gap:6px; margin:4px 0 8px 0;';
             const applyBtn = document.createElement('button');
             applyBtn.type = 'button';
-            applyBtn.className = 'chat-action-btn';
+            applyBtn.className = 'coder-btn';
             applyBtn.innerHTML = '<i class="fa-solid fa-bolt" style="color:var(--accent-emerald);"></i> Apply to Editor';
             applyBtn.onclick = () => {
                 setEditorCode(codeEl.innerText || '');
@@ -554,6 +696,10 @@ async function askCoderAI(presetPrompt = '') {
 
 document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('coderSandboxLabel').textContent = isCoderSandboxOn() ? 'Sandbox: ON' : 'Sandbox: OFF';
+    if (localStorage.getItem('ajax_coder_explorer_hidden') === '1') {
+        const grid = document.getElementById('coderMainGrid');
+        if (grid) grid.classList.add('explorer-hidden');
+    }
     initMonacoIfAvailable();
 });
 </script>

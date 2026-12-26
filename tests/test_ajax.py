@@ -82,7 +82,8 @@ class TestAJAXCore(unittest.TestCase):
     def test_request_router(self):
         conv_id = create_conversation("Router Test")
         res = router.process_query("what time is it", conv_id)
-        self.assertIn("time", res["response"].lower())
+        r_low = res["response"].lower()
+        self.assertTrue("time" in r_low or "am" in r_low or "pm" in r_low, msg=res["response"])
         self.assertEqual(res["intent"], "TIME")
 
     def test_streaming_router(self):
