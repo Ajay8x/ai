@@ -228,3 +228,29 @@ async def run_local_terminal_command(
         return {"success": False, "returncode": -1, "shell": shell_type, "cwd": cwd, "stdout": "", "stderr": "Command timed out (15s limit)."}
     except Exception as exc:
         return {"success": False, "returncode": -1, "shell": shell_type, "cwd": cwd, "stdout": "", "stderr": str(exc)}
+
+
+@code_router.post("/open-terminal")
+async def launch_external_terminal(
+    payload: Dict[str, Any],
+    _current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Open an interactive external CMD or PowerShell window in the user's opened PC folder."""
+    import subprocess
+
+    if os.environ.get("VERCEL"):
+        raise HTTPException(status_code=400, detail="External terminal window is only available on local PC.")
+
+    shell_type = str((payload or {}).get("shell") or "powershell").strip().lower()
+    root = str((payload or {}).get("root") or "").strip()
+    cwd = str(_resolve_workspace_root(root)) if root else os.path.expanduser("~")
+
+    try:
+        flags = getattr(subprocess, "CREATE_NEW_CONSOLE", 0)
+        if shell_type == "cmd":
+            subprocess.Popen(["cmd.exe", "/k", f"cd /d \"{cwd}\""], cwd=cwd, creationflags=flags)
+        else:
+            subprocess.Popen(["powershell.exe", "-NoExit", "-Command", f"Set-Location -LiteralPath '{cwd}'"], cwd=cwd, creationflags=flags)
+        return {"success": True, "shell": shell_type, "cwd": cwd}
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Could not launch terminal: {exc}")

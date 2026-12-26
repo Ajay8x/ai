@@ -340,6 +340,13 @@
             <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false" oninput="scheduleCoderAutoSave()">print("Hello from AJAX AI Coding Workspace!")</textarea>
         </div>
         <div class="coder-resizer-h" id="coderResizerBottom" title="Drag to resize Terminal/Output"></div>
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:4px; flex-wrap:wrap;">
+            <div class="coder-tabs" id="coderTermTabsBar" style="margin-bottom:0; flex:1;"></div>
+            <div style="display:flex; gap:4px;">
+                <button type="button" class="coder-btn" onclick="addCoderTerminalTab()" style="padding:2px 7px; font-size:11px;" title="Open a new terminal tab"><i class="fa-solid fa-plus" style="color:var(--accent-emerald);"></i> Terminal</button>
+                <button type="button" class="coder-btn" onclick="launchExternalTerminal()" style="padding:2px 7px; font-size:11px;" title="Open external CMD / PowerShell window in this folder"><i class="fa-solid fa-up-right-from-square" style="color:var(--accent-cyan);"></i> Window</button>
+            </div>
+        </div>
         <div class="coder-output" id="coderOutputBox">Output will appear here...</div>
         <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
             <select id="coderShellSelect" style="padding:6px 8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:#0b111d; color:var(--accent-cyan);">
@@ -397,6 +404,75 @@ let openCoderTabs = new Map(); // relPath -> { content, lang }
 let activeCoderTabPath = 'scratch.py';
 let coderAutoSaveTimer = null;
 let coderAutoSaveEnabled = localStorage.getItem('ajax_coder_autosave') !== 'false';
+let coderTermTabs = [{ id: 1, title: 'Terminal 1', output: 'Output will appear here...' }];
+let activeCoderTermId = 1;
+let nextCoderTermSeq = 2;
+
+function renderCoderTermTabs() {
+    const bar = document.getElementById('coderTermTabsBar');
+    if (!bar) return;
+    bar.innerHTML = coderTermTabs.map(t => `
+        <span class="coder-tab ${t.id === activeCoderTermId ? 'active' : ''}" onclick="switchCoderTermTab(${t.id})">
+            <i class="fa-solid fa-terminal" style="font-size:10px;"></i>
+            <span>${t.title}</span>
+            ${coderTermTabs.length > 1 ? `<span onclick="closeCoderTermTab(${t.id}, event)" style="opacity:0.7; margin-left:2px;">×</span>` : ''}
+        </span>
+    `).join('');
+}
+
+function addCoderTerminalTab() {
+    const box = document.getElementById('coderOutputBox');
+    const cur = coderTermTabs.find(t => t.id === activeCoderTermId);
+    if (cur && box) cur.output = box.textContent;
+    const id = nextCoderTermSeq++;
+    const rawRoot = (document.getElementById('coderRootInput').value || '').trim();
+    const cwdHint = coderActiveRoot || (rawRoot && !rawRoot.startsWith('PC:') ? rawRoot : 'Local PC');
+    coderTermTabs.push({ id, title: `Terminal ${id}`, output: `New terminal ready @ ${cwdHint}` });
+    activeCoderTermId = id;
+    renderCoderTermTabs();
+    if (box) box.textContent = coderTermTabs[coderTermTabs.length - 1].output;
+}
+
+function switchCoderTermTab(id) {
+    const box = document.getElementById('coderOutputBox');
+    const cur = coderTermTabs.find(t => t.id === activeCoderTermId);
+    if (cur && box) cur.output = box.textContent;
+    activeCoderTermId = id;
+    const next = coderTermTabs.find(t => t.id === id);
+    if (next && box) box.textContent = next.output;
+    renderCoderTermTabs();
+}
+
+function closeCoderTermTab(id, event) {
+    if (event) event.stopPropagation();
+    if (coderTermTabs.length <= 1) return;
+    coderTermTabs = coderTermTabs.filter(t => t.id !== id);
+    if (activeCoderTermId === id) {
+        activeCoderTermId = coderTermTabs[coderTermTabs.length - 1].id;
+        const box = document.getElementById('coderOutputBox');
+        if (box) box.textContent = coderTermTabs[coderTermTabs.length - 1].output;
+    }
+    renderCoderTermTabs();
+}
+
+async function launchExternalTerminal() {
+    const shellSel = document.getElementById('coderShellSelect');
+    const rawRoot = (document.getElementById('coderRootInput').value || '').trim();
+    const effectiveRoot = coderActiveRoot || (rawRoot && !rawRoot.startsWith('PC:') ? rawRoot : '');
+    try {
+        const res = await fetch('/api/code/open-terminal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ shell: shellSel ? shellSel.value : 'powershell', root: effectiveRoot })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (window.showToast) window.showToast(`Opened ${data.shell} in ${data.cwd}`, 'success');
+    } catch (err) {
+        if (window.showToast) window.showToast(err.message, 'warning');
+    }
+}
 
 function toggleCoderAutoSave() {
     coderAutoSaveEnabled = !coderAutoSaveEnabled;
@@ -816,6 +892,8 @@ async function runCoderTerminal() {
     } catch (err) {
         box.textContent = `Terminal Error: ${err.message}`;
     }
+    const cur = coderTermTabs.find(t => t.id === activeCoderTermId);
+    if (cur) cur.output = box.textContent;
 }
 
 async function askCoderAI(presetPrompt = '') {
@@ -1044,6 +1122,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     initMonacoIfAvailable();
     initCoderResizers();
+    renderCoderTermTabs();
 });
 </script>
 {% endblock %}
