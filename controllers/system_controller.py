@@ -371,3 +371,77 @@ async def trigger_continuous_training(admin: Dict[str, Any] = Depends(require_ad
         "success": True,
         "message": "Neural intent retraining completed! models/ajax_neural_intent.pt updated."
     }
+
+
+@system_router.get("/system/connectivity")
+async def get_system_connectivity(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Detect internet connectivity, local Ollama availability, and active online/offline mode."""
+    import socket
+    import urllib.request
+
+    online = False
+    if os.environ.get("VERCEL"):
+        online = True
+    else:
+        try:
+            with socket.create_connection(("1.1.1.1", 53), timeout=1.5):
+                online = True
+        except Exception:
+            online = False
+
+    ollama_models = []
+    if not os.environ.get("VERCEL"):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:11434/api/tags", timeout=1.2) as r:
+                data = json.loads(r.read().decode("utf-8", "ignore"))
+                ollama_models = [m.get("name") for m in (data.get("models") or []) if m.get("name")]
+        except Exception:
+            ollama_models = []
+
+    recommended_mode = "online" if online else ("ollama" if ollama_models else "ajax_local")
+    return {
+        "online": online,
+        "ollama_available": len(ollama_models) > 0,
+        "ollama_models": ollama_models[:20],
+        "recommended_mode": recommended_mode,
+        "active_provider": config.llm.provider,
+        "onnx_ready": bool(intent_classifier.get_diagnostics().get("neural_loaded")),
+    }
+
+
+@system_router.get("/system/alerts")
+async def get_proactive_alerts(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Return proactive calendar reminders and CPU/RAM/Disk health alerts."""
+    from datetime import datetime
+    alerts = []
+
+    try:
+        from plugins.briefing_calendar.briefing_calendar_plugin import _load_events
+        today = datetime.now().strftime("%Y-%m-%d")
+        for ev in _load_events():
+            dt = str(ev.get("date") or "")
+            if dt.startswith(today):
+                alerts.append({
+                    "type": "reminder",
+                    "severity": "info",
+                    "title": f"Reminder: {ev.get('title', 'Event')}",
+                    "detail": f"Scheduled at {dt}",
+                })
+    except Exception:
+        pass
+
+    try:
+        import psutil
+        cpu = psutil.cpu_percent(interval=0.1)
+        ram = psutil.virtual_memory().percent
+        disk = psutil.disk_usage(os.path.abspath(os.sep)).percent
+        if cpu >= 90:
+            alerts.append({"type": "system", "severity": "warning", "title": "High CPU Usage", "detail": f"CPU at {cpu:.0f}%"})
+        if ram >= 90:
+            alerts.append({"type": "system", "severity": "warning", "title": "High RAM Usage", "detail": f"RAM at {ram:.0f}%"})
+        if disk >= 92:
+            alerts.append({"type": "system", "severity": "warning", "title": "Low Disk Space", "detail": f"Disk at {disk:.0f}%"})
+    except Exception:
+        pass
+
+    return {"alerts": alerts, "count": len(alerts)}

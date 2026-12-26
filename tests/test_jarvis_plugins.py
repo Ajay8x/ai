@@ -9,6 +9,12 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ai.neural.intent_classifier import intent_classifier
 from core.router import _maybe_auto_create_document
 from database.crud import create_conversation, get_conversation, update_conversation, delete_conversation
+from controllers.system_controller import get_system_connectivity, get_proactive_alerts
+from plugins.advanced_tools.advanced_tools_plugin import (
+    CreateZipArchiveTool,
+    ListZipArchiveTool,
+    FindDuplicateFilesTool,
+)
 from plugins.doc_creator.doc_creator_plugin import (
     CreateDocumentTool,
     MergePDFsTool,
@@ -115,6 +121,37 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
             self.assertEqual(int(conv["is_pinned"]), 1)
         finally:
             delete_conversation(cid, user_id="pytest-user")
+
+    def test_zip_and_duplicate_finder_tools(self):
+        import asyncio
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmpdir:
+            f1 = os.path.join(tmpdir, "a.txt")
+            f2 = os.path.join(tmpdir, "b.txt")
+            with open(f1, "w", encoding="utf-8") as fp:
+                fp.write("identical content")
+            with open(f2, "w", encoding="utf-8") as fp:
+                fp.write("identical content")
+
+            dup_res = FindDuplicateFilesTool().execute(tmpdir)
+            self.assertTrue(dup_res.success)
+            self.assertEqual(dup_res.metadata["duplicate_groups"], 1)
+
+            zip_res = CreateZipArchiveTool().execute([f1, f2], "pytest_archive.zip")
+            self.assertTrue(zip_res.success, msg=zip_res.error)
+            zpath = zip_res.metadata["path"]
+            try:
+                list_res = ListZipArchiveTool().execute(zpath)
+                self.assertTrue(list_res.success)
+                self.assertEqual(list_res.metadata["count"], 2)
+            finally:
+                if os.path.exists(zpath):
+                    os.remove(zpath)
+
+        conn = asyncio.run(get_system_connectivity({"id": "pytest-user", "role": "user"}))
+        self.assertIn("recommended_mode", conn)
+        alerts = asyncio.run(get_proactive_alerts({"id": "pytest-user", "role": "user"}))
+        self.assertIn("alerts", alerts)
 
 
 if __name__ == "__main__":
