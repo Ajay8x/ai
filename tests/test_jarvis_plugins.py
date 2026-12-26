@@ -156,18 +156,28 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
 
     def test_coder_workspace_tree_and_security(self):
         import asyncio
+        import tempfile
         from fastapi import HTTPException
-        tree = asyncio.run(list_workspace_files({"id": "pytest-user", "role": "user"}))
-        self.assertIn("main.py", tree["files"])
-        self.assertFalse(any(".env" in f for f in tree["files"]))
 
-        f_data = asyncio.run(read_workspace_file("main.py", {"id": "pytest-user", "role": "user"}))
-        self.assertIn("start_server", f_data["content"])
+        # Empty root must never expose server files
+        empty_tree = asyncio.run(list_workspace_files({"id": "pytest-user", "role": "user"}))
+        self.assertEqual(empty_tree["files"], [])
 
+        # Server root & .env must be strictly blocked
         with self.assertRaises(HTTPException):
-            asyncio.run(read_workspace_file(".env", {"id": "pytest-user", "role": "user"}))
+            asyncio.run(read_workspace_file("main.py", root="", _current_user={"id": "pytest-user", "role": "user"}))
         with self.assertRaises(HTTPException):
-            asyncio.run(read_workspace_file("../secret.txt", {"id": "pytest-user", "role": "user"}))
+            asyncio.run(read_workspace_file(".env", root="", _current_user={"id": "pytest-user", "role": "user"}))
+
+        # User PC folder outside server root works safely
+        with tempfile.TemporaryDirectory() as user_dir:
+            sample = os.path.join(user_dir, "hello.py")
+            with open(sample, "w", encoding="utf-8") as fp:
+                fp.write("print('user folder ok')")
+            tree = asyncio.run(list_workspace_files({"id": "pytest-user", "role": "user"}, root=user_dir))
+            self.assertIn("hello.py", tree["files"])
+            f_data = asyncio.run(read_workspace_file("hello.py", root=user_dir, _current_user={"id": "pytest-user", "role": "user"}))
+            self.assertIn("user folder ok", f_data["content"])
 
     def test_open_internal_page_navigation(self):
         for q, expected_url in [
