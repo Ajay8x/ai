@@ -12,7 +12,12 @@ from plugins.base import BasePlugin
 from tools.base import BaseTool, ToolResult
 from core.permissions import PermissionLevel, ToolCategory
 
-SANDBOX_DIR = os.path.join("data", "sandbox")
+import tempfile
+SANDBOX_DIR = (
+    os.path.join(tempfile.gettempdir(), "ajax_sandbox")
+    if os.environ.get("VERCEL")
+    else os.path.join("data", "sandbox")
+)
 BLOCKED_MODULES = {
     "os", "sys", "subprocess", "socket", "shutil", "ctypes", "pathlib",
     "urllib", "requests", "httpx", "http", "ftplib", "smtplib", "multiprocessing",

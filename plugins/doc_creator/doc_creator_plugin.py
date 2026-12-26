@@ -4,17 +4,23 @@ Generates PDF, Word (.docx), Excel (.xlsx), PowerPoint (.pptx), TXT, Markdown, C
 with direct browser download URLs.
 """
 
+import base64
 import html
 import json
 import os
 import re
+import tempfile
 from datetime import datetime
 from typing import List, Optional, Tuple
 from plugins.base import BasePlugin
 from tools.base import BaseTool, ToolResult
 from core.permissions import PermissionLevel, ToolCategory
 
-OUT_DIR = os.path.join("data", "generated_docs")
+OUT_DIR = (
+    os.path.join(tempfile.gettempdir(), "ajax_generated_docs")
+    if os.environ.get("VERCEL")
+    else os.path.join("data", "generated_docs")
+)
 SUPPORTED_FORMATS = {"pdf", "docx", "xlsx", "pptx", "txt", "md", "csv", "json", "html"}
 
 
@@ -472,6 +478,21 @@ class CreateDocumentTool(BaseTool):
                         f.write(f"{title}\n{'=' * len(title)}\n\n{body_text}\n")
                     else:
                         f.write(body_text + ("\n" if not body_text.endswith("\n") else ""))
+
+            # On Vercel serverless, also persist <= 8 MB docs to MongoDB so any instance can serve /api/generated-docs/{fname}
+            if os.environ.get("VERCEL"):
+                try:
+                    from database.db import is_mongo_active, get_mongo_db
+                    if is_mongo_active() and os.path.exists(out_path) and os.path.getsize(out_path) <= 8 * 1024 * 1024:
+                        with open(out_path, "rb") as rf:
+                            b64 = base64.b64encode(rf.read()).decode("ascii")
+                        get_mongo_db().generated_docs.update_one(
+                            {"filename": fname},
+                            {"$set": {"filename": fname, "content_b64": b64, "created_at": datetime.utcnow().isoformat()}},
+                            upsert=True,
+                        )
+                except Exception:
+                    pass
 
             download_url = f"/api/generated-docs/{fname}"
             return ToolResult(

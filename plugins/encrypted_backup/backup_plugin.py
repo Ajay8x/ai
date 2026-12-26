@@ -16,7 +16,12 @@ from plugins.base import BasePlugin
 from tools.base import BaseTool, ToolResult
 from core.permissions import PermissionLevel, ToolCategory
 
-BACKUP_DIR = os.path.join("data", "backups")
+import tempfile
+BACKUP_DIR = (
+    os.path.join(tempfile.gettempdir(), "ajax_backups")
+    if os.environ.get("VERCEL")
+    else os.path.join("data", "backups")
+)
 BACKUP_TARGETS = [
     os.path.join("data", "intents.json"),
     os.path.join("data", "intent_expansion.json"),

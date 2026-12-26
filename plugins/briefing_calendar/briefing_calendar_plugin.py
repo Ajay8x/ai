@@ -12,7 +12,12 @@ from plugins.base import BasePlugin
 from tools.base import BaseTool, ToolResult
 from core.permissions import PermissionLevel, ToolCategory
 
-CALENDAR_FILE = os.path.join("data", "calendar_events.json")
+import tempfile
+CALENDAR_FILE = (
+    os.path.join(tempfile.gettempdir(), "ajax_calendar_events.json")
+    if os.environ.get("VERCEL")
+    else os.path.join("data", "calendar_events.json")
+)
 
 
 def _load_events() -> List[Dict[str, Any]]:

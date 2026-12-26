@@ -972,9 +972,12 @@ def _get_secondary_freellmapi_provider(primary: BaseLLMProvider) -> Optional[Bas
         return None
     if not config.llm.freellmapi_api_key:
         return None
+    base_url = str(config.llm.freellmapi_base_url or "")
+    if os.environ.get("VERCEL") and ("localhost" in base_url or "127.0.0.1" in base_url):
+        return None
     return OpenAICompatibleProvider(
         api_key=config.llm.freellmapi_api_key,
-        base_url=config.llm.freellmapi_base_url,
+        base_url=base_url,
         model=config.llm.freellmapi_model or "auto",
         provider_name="freellmapi",
     )

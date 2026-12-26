@@ -11,7 +11,12 @@ from core.permissions import PermissionLevel, ToolCategory
 
 from database.db import is_mongo_active, get_mongo_db
 
-NOTES_FILE = os.path.join("data", "quick_notes.txt")
+import tempfile
+NOTES_FILE = (
+    os.path.join(tempfile.gettempdir(), "ajax_quick_notes.txt")
+    if os.environ.get("VERCEL")
+    else os.path.join("data", "quick_notes.txt")
+)
 
 class QuickNoteTool(BaseTool):
     name = "save_quick_note"
