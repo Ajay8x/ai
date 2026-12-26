@@ -18,11 +18,12 @@
 .coder-grid.explorer-hidden #coderExplorerPanel {
     display: none;
 }
-/* Hide main app sidebar in IDE for full-screen workspace; hamburger button still opens it */
-.app-sidebar:not(.open) {
+/* Hide main app sidebar in IDE by default; hamburger/close buttons toggle it */
+#sidebar:not(.open) {
     display: none !important;
 }
-.hamburger-btn {
+.hamburger-btn,
+.mobile-close-btn {
     display: inline-flex !important;
 }
 .coder-panel {
@@ -695,6 +696,14 @@ async function askCoderAI(presetPrompt = '') {
 }
 
 document.addEventListener('DOMContentLoaded', () => {
+    const ham = document.querySelector('.hamburger-btn');
+    if (ham) {
+        ham.onclick = (e) => {
+            e.preventDefault();
+            const sb = document.getElementById('sidebar');
+            if (sb) toggleSidebar(!sb.classList.contains('open'));
+        };
+    }
     document.getElementById('coderSandboxLabel').textContent = isCoderSandboxOn() ? 'Sandbox: ON' : 'Sandbox: OFF';
     if (localStorage.getItem('ajax_coder_explorer_hidden') === '1') {
         const grid = document.getElementById('coderMainGrid');
