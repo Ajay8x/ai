@@ -53,6 +53,15 @@
         <div class="metric-sub">Multi-turn streaming, prompt routing and live tool execution</div>
     </a>
 
+    <a href="/AJAX/coder" class="metric-card" style="text-decoration:none;">
+        <div class="metric-header">
+            <span style="color:var(--accent-emerald); font-weight:700;">CODING AGENT IDE</span>
+            <span style="font-size: 18px; color:var(--accent-emerald);"><i class="fa-solid fa-code"></i></span>
+        </div>
+        <div style="font-size:16px; font-weight:700; color:var(--text-main); margin-bottom:6px;">Monaco Editor & Workspace</div>
+        <div class="metric-sub">Project file tree, Python runner & AI Explain / Bugs / Tests</div>
+    </a>
+
 
     <a href="/AJAX/documents" class="metric-card" style="text-decoration:none;">
         <div class="metric-header">
@@ -136,8 +145,9 @@
             </div>
         </div>
 
-        <div style="display:flex; gap:10px;">
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
             <a href="/AJAX/chat" class="btn-primary" style="flex:1; justify-content:center;">Open Full Chat Studio <i class="fa-solid fa-comment-dots" style="margin-left:6px;"></i></a>
+            <a href="/AJAX/coder" class="btn-secondary" style="display:inline-flex; align-items:center; gap:6px; text-decoration:none;"><i class="fa-solid fa-code" style="color:var(--accent-emerald);"></i> Open Coding IDE</a>
             <button class="btn-secondary" onclick="window.ajaxState.setConversationId('conv_' + Date.now()); location.reload();" title="Reset Session">New Session <i class="fa-solid fa-arrows-rotate" style="margin-left:4px;"></i></button>
         </div>
     </div>
