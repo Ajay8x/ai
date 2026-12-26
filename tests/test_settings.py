@@ -17,7 +17,7 @@ class TestSettings(unittest.TestCase):
         payload = get_settings({"id": "user-123", "role": "user"})
 
         self.assertEqual(payload["neural"]["num_classes"], payload["neural"]["intents_dataset_count"])
-        self.assertEqual(payload["neural"]["num_classes"], 92)
+        self.assertEqual(payload["neural"]["num_classes"], 102)
         self.assertIsInstance(payload["llm"]["thinking_mode"], bool)
         self.assertNotIn("gemini_key_masked", payload["llm"])
 
@@ -38,9 +38,9 @@ class TestSettings(unittest.TestCase):
         project_root = Path(__file__).resolve().parents[1]
         page = (project_root / "views" / "templates" / "pages" / "chat.html").read_text(encoding="utf-8")
 
-        self.assertIn("Gemini 2.5 Flash · RAG", page)
-        self.assertIn('class="chat-model-fixed"', page)
-        self.assertNotIn('id="chatModelSelector"', page)
+        self.assertIn('id="chatProviderSelect"', page)
+        self.assertIn("Google Gemini (Default)", page)
+        self.assertIn("FreeLLMAPI", page)
         self.assertNotIn('ajax_safetensors', page)
         self.assertIn("Router ON", page)
 

@@ -15,7 +15,7 @@ class TestIntentMerge(unittest.TestCase):
         data = load_intent_dataset("data/intents.json")
         labels = {item["intent"] for item in data["intents"]}
 
-        self.assertEqual(len(labels), 92)
+        self.assertEqual(len(labels), 102)
         self.assertEqual(intent_classifier.num_classes, len(labels))
         self.assertEqual(set(intent_classifier.intent_labels), labels)
         self.assertTrue(INTENT_MERGE_MAP)
@@ -43,7 +43,7 @@ class TestIntentMerge(unittest.TestCase):
 
     def test_each_active_intent_has_a_representative_pattern(self):
         data = load_intent_dataset("data/intents.json")
-        self.assertEqual(len(data["intents"]), 92)
+        self.assertEqual(len(data["intents"]), 102)
         self.assertTrue(all(item.get("patterns") for item in data["intents"]))
 
 
