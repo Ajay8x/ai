@@ -598,6 +598,9 @@
                 <button class="chat-action-btn" onclick="exportChatPDF()" title="Export entire chat as Styled PDF">
                     <i class="fa-solid fa-file-pdf" style="color:#fda4af;"></i><span>PDF</span>
                 </button>
+                <button class="chat-action-btn" onclick="exportChatDOCX()" title="Export entire chat as Word (.docx)">
+                    <i class="fa-solid fa-file-word" style="color:#93c5fd;"></i><span>Word</span>
+                </button>
                 <button class="chat-action-btn" onclick="exportChatMarkdown()" title="Export chat history as Markdown">
                     <i class="fa-solid fa-download"></i><span>Export</span>
                 </button>
@@ -1258,6 +1261,26 @@
         }
     }
 
+    async function exportChatDOCX() {
+        const cid = window.ajaxState ? window.ajaxState.getConversationId() : '';
+        if (!cid) return;
+        try {
+            if (window.showToast) window.showToast('Generating Word (.docx)...', 'info');
+            const res = await window.ajaxClient.post(`/api/conversations/${encodeURIComponent(cid)}/export-docx`, {});
+            if (res && res.download_url) {
+                const a = document.createElement('a');
+                a.href = res.download_url;
+                a.download = res.filename || 'chat_export.docx';
+                document.body.appendChild(a);
+                a.click();
+                a.remove();
+                if (window.showToast) window.showToast(`Downloaded ${res.filename || 'DOCX'}`, 'success');
+            }
+        } catch (err) {
+            if (window.showToast) window.showToast(err.message || 'Send at least one message first to export Word.', 'warning');
+        }
+    }
+
     function exportChatMarkdown() {
         const feed = document.getElementById('fullChatFeed');
         const rows = feed.querySelectorAll('.chat-msg-row');
@@ -1756,6 +1779,16 @@
         }
     }
 
+    function editUserMessage(btn) {
+        const bubble = btn ? btn.closest('.chat-msg-bubble') : null;
+        const contentEl = bubble ? bubble.querySelector('.message-content') : null;
+        const input = document.getElementById('fullChatInput');
+        if (!contentEl || !input) return;
+        input.value = (contentEl.innerText || '').trim();
+        input.focus();
+        if (window.showToast) window.showToast('Loaded message into editor — edit and press Send', 'info');
+    }
+
     function appendFullMsg(role, content, customMsgId = '') {
         const feed = document.getElementById('fullChatFeed');
         const row = document.createElement('div');
@@ -1776,7 +1809,14 @@
 
         let innerContent = '';
         if (isUser) {
-            innerContent = `<div class="message-content">${content}</div>`;
+            innerContent = `
+                <div class="message-content">${content}</div>
+                <div class="chat-msg-actions" style="justify-content:flex-end; margin-top:4px;">
+                    <button class="chat-msg-action-btn" onclick="editUserMessage(this)" title="Edit and re-send message">
+                        <i class="fa-solid fa-pen"></i> Edit
+                    </button>
+                </div>
+            `;
         } else {
             const rendered = content
                 ? (window.renderMarkdown ? window.renderMarkdown(content) : (window.marked ? marked.parse(content) : content))

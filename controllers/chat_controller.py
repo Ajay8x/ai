@@ -138,3 +138,35 @@ async def export_conversation_pdf(conv_id: str, current_user: Dict[str, Any] = D
         "download_url": res.metadata.get("download_url"),
     }
 
+
+@chat_router.post("/conversations/{conv_id}/export-docx")
+async def export_conversation_docx(conv_id: str, current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Export an entire chat conversation as a Word (.docx) document."""
+    from fastapi import HTTPException
+    from plugins.doc_creator.doc_creator_plugin import CreateDocumentTool
+
+    conv = get_conversation(conv_id, user_id=current_user["id"])
+    if not conv:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    messages = get_conversation_messages(conv_id, limit=200, user_id=current_user["id"])
+    if not messages:
+        raise HTTPException(status_code=400, detail="Conversation has no messages to export.")
+
+    title = (conv.get("title") or f"AJAX Chat {conv_id[:12]}").strip()
+    sections = []
+    for m in messages:
+        role_label = "You" if m.get("role") == "user" else "AJAX AI"
+        content = str(m.get("content") or "").strip()
+        if content:
+            sections.append(f"{role_label}:\n{content}")
+    body = "\n\n---\n\n".join(sections)
+
+    res = CreateDocumentTool().execute("docx", title, body)
+    if not res.success:
+        raise HTTPException(status_code=500, detail=res.error or "DOCX export failed.")
+    return {
+        "success": True,
+        "filename": res.metadata.get("filename"),
+        "download_url": res.metadata.get("download_url"),
+    }
+

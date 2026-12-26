@@ -158,6 +158,11 @@
                         <span class="voice-text">Voice: <strong id="globalVoiceStatus">OFF</strong></span>
                     </button>
 
+                    <div class="model-badge" id="globalConnBadge" title="Live Connectivity & AI Mode">
+                        <span class="sparkle"><i class="fa-solid fa-circle" id="globalConnDot" style="font-size:8px; color:var(--accent-emerald);"></i></span>
+                        <span id="globalConnLabel">Online</span>
+                    </div>
+
                     <div class="model-badge">
                         <span class="sparkle"><i class="fa-solid fa-wand-magic-sparkles"></i></span>
                         <span>AJAX Core 5.0</span>
@@ -348,7 +353,50 @@
                 if (voiceIcon) voiceIcon.className = isVoice ? 'fa-solid fa-volume-high' : 'fa-solid fa-volume-xmark';
             }
             syncCurrentUserAuth();
+            syncConnectivityAndAlerts();
+            setInterval(syncConnectivityAndAlerts, 60000);
         });
+
+        async function syncConnectivityAndAlerts() {
+            const label = document.getElementById('globalConnLabel');
+            const dot = document.getElementById('globalConnDot');
+            const badge = document.getElementById('globalConnBadge');
+            try {
+                const res = await fetch('/api/system/connectivity', { credentials: 'same-origin' });
+                if (res.ok) {
+                    const data = await res.json();
+                    if (label && dot) {
+                        if (data.online) {
+                            label.textContent = 'Online';
+                            dot.style.color = 'var(--accent-emerald)';
+                        } else if (data.ollama_available) {
+                            label.textContent = 'Offline · Ollama';
+                            dot.style.color = 'var(--accent-amber)';
+                        } else {
+                            label.textContent = 'Offline · Local';
+                            dot.style.color = 'var(--accent-amber)';
+                        }
+                    }
+                    if (badge) {
+                        badge.title = `Mode: ${data.recommended_mode} | Provider: ${data.active_provider} | ONNX: ${data.onnx_ready ? 'Ready' : 'Off'}`;
+                    }
+                }
+            } catch (_) {}
+
+            try {
+                if (!window._ajaxAlertsCheckedAt || Date.now() - window._ajaxAlertsCheckedAt > 300000) {
+                    window._ajaxAlertsCheckedAt = Date.now();
+                    const aRes = await fetch('/api/system/alerts', { credentials: 'same-origin' });
+                    if (aRes.ok) {
+                        const aData = await aRes.json();
+                        if (Array.isArray(aData.alerts) && aData.alerts.length && window.showToast) {
+                            const first = aData.alerts[0];
+                            window.showToast(`${first.title}: ${first.detail}`, first.severity === 'warning' ? 'warning' : 'info');
+                        }
+                    }
+                }
+            } catch (_) {}
+        }
 
         async function syncCurrentUserAuth() {
             try {
