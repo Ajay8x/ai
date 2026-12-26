@@ -124,6 +124,26 @@ async def create_workspace_entry(
     return {"success": True, "kind": kind, "path": rel.replace("\\", "/")}
 
 
+@code_router.delete("/file")
+async def delete_workspace_file(
+    payload: Dict[str, Any],
+    _current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Delete a file inside a user-selected PC folder (never server root or .env)."""
+    rel = str((payload or {}).get("path") or "").strip().lstrip("/\\")
+    root = str((payload or {}).get("root") or "").strip()
+    if not root:
+        raise HTTPException(status_code=400, detail="Open a PC folder path first.")
+    if not rel or ".." in rel or os.path.basename(rel).startswith(".env"):
+        raise HTTPException(status_code=400, detail="Invalid or restricted file path.")
+    base_dir = _resolve_workspace_root(root)
+    target = (base_dir / rel).resolve()
+    if not str(target).startswith(str(base_dir)) or not target.is_file():
+        raise HTTPException(status_code=404, detail="File not found.")
+    target.unlink()
+    return {"success": True, "deleted": rel.replace("\\", "/")}
+
+
 _BLOCKED_TERMINAL_PATTERNS = (
     "format ", "diskpart", "bcdedit", "cipher /w", "shutdown", "restart-computer",
     "stop-computer", "reg delete hklm", "rm -rf /", "del /s /q c:\\", ".env",

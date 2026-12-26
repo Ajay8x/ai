@@ -260,7 +260,10 @@
                 <span id="coderActiveFile" style="font-family:var(--font-mono); font-size:12px; color:var(--accent-cyan);">scratch.py</span>
             </div>
             <div style="display:flex; gap:6px; align-items:center;">
-                <button type="button" class="coder-btn" id="coderSaveBtn" onclick="saveActiveCoderFile()" title="Save changes to PC file">
+                <button type="button" class="coder-btn" id="coderAutoSaveBtn" onclick="toggleCoderAutoSave()" title="Toggle Auto-Save">
+                    <i class="fa-solid fa-rotate" style="color:var(--accent-emerald);"></i> <span id="coderAutoSaveLabel">Auto-Save: ON</span>
+                </button>
+                <button type="button" class="coder-btn" id="coderSaveBtn" onclick="saveActiveCoderFile(false)" title="Save changes to PC file">
                     <i class="fa-solid fa-floppy-disk" style="color:var(--accent-cyan);"></i> Save
                 </button>
                 <button type="button" class="coder-btn" id="coderSandboxBtn" onclick="toggleCoderSandbox()">
@@ -273,7 +276,7 @@
         </div>
         <div class="coder-tabs" id="coderTabsBar"></div>
         <div class="coder-editor-wrap" id="coderEditorContainer">
-            <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false">print("Hello from AJAX AI Coding Workspace!")</textarea>
+            <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false" oninput="scheduleCoderAutoSave()">print("Hello from AJAX AI Coding Workspace!")</textarea>
         </div>
         <div class="coder-output" id="coderOutputBox">Output will appear here...</div>
         <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
@@ -306,6 +309,12 @@
     </div>
 </div>
 
+<!-- Right-click context menu for Explorer files -->
+<div id="coderContextMenu" style="display:none; position:fixed; z-index:2000; min-width:150px; background:#0f172a; border:1px solid var(--border-subtle); border-radius:8px; padding:4px; box-shadow:0 8px 24px rgba(0,0,0,0.6);">
+    <button type="button" id="ctxOpenBtn" class="coder-file-btn" style="display:flex; align-items:center; gap:7px;"><i class="fa-regular fa-file-code" style="color:var(--accent-cyan);"></i> Open File</button>
+    <button type="button" id="ctxDeleteBtn" class="coder-file-btn" style="display:flex; align-items:center; gap:7px; color:#fda4af;"><i class="fa-solid fa-trash-can"></i> Delete File</button>
+</div>
+
 <script src="https://cdn.jsdelivr.net/npm/monaco-editor@0.52.0/min/vs/loader.js"></script>
 <script>
 let monacoEditorInstance = null;
@@ -322,6 +331,24 @@ let localBrowserFileMap = null; // Map<relPath, File|FileSystemFileHandle> when 
 let localBrowserDirHandle = null; // Root FileSystemDirectoryHandle when opened via PC Folder picker
 let openCoderTabs = new Map(); // relPath -> { content, lang }
 let activeCoderTabPath = 'scratch.py';
+let coderAutoSaveTimer = null;
+let coderAutoSaveEnabled = localStorage.getItem('ajax_coder_autosave') !== 'false';
+
+function toggleCoderAutoSave() {
+    coderAutoSaveEnabled = !coderAutoSaveEnabled;
+    localStorage.setItem('ajax_coder_autosave', String(coderAutoSaveEnabled));
+    const lbl = document.getElementById('coderAutoSaveLabel');
+    if (lbl) lbl.textContent = coderAutoSaveEnabled ? 'Auto-Save: ON' : 'Auto-Save: OFF';
+}
+
+function scheduleCoderAutoSave() {
+    if (!coderAutoSaveEnabled) return;
+    const relPath = document.getElementById('coderActiveFile').textContent;
+    if (!relPath || relPath === 'scratch.py') return;
+    if (!localBrowserFileMap?.has(relPath) && !coderActiveRoot) return;
+    clearTimeout(coderAutoSaveTimer);
+    coderAutoSaveTimer = setTimeout(() => { saveActiveCoderFile(true); }, 900);
+}
 
 function getEditorCode() {
     return monacoEditorInstance ? monacoEditorInstance.getValue() : document.getElementById('coderFallbackEditor').value;
@@ -351,6 +378,7 @@ function initMonacoIfAvailable() {
                 minimap: { enabled: false },
                 fontSize: 13
             });
+            monacoEditorInstance.onDidChangeModelContent(() => { scheduleCoderAutoSave(); });
         });
     } catch (_) {}
 }
@@ -432,8 +460,64 @@ function renderCoderTree(files) {
     const tree = document.getElementById('coderFileTree');
     tree.innerHTML = files.map(f => {
         const safe = f.replace(/\\/g, '/').replace(/'/g, "\\'");
-        return `<button type="button" class="coder-file-btn" onclick="openCoderFile('${safe}')" title="${f}">${f}</button>`;
+        return `<button type="button" class="coder-file-btn" onclick="openCoderFile('${safe}')" oncontextmenu="openCoderFileMenu(event, '${safe}')" title="${f} (Right-click for options)">${f}</button>`;
     }).join('') || 'No files found.';
+}
+
+function openCoderFileMenu(event, relPath) {
+    event.preventDefault();
+    const menu = document.getElementById('coderContextMenu');
+    if (!menu) return;
+    menu.style.left = `${event.clientX}px`;
+    menu.style.top = `${event.clientY}px`;
+    menu.style.display = 'block';
+    document.getElementById('ctxOpenBtn').onclick = () => {
+        menu.style.display = 'none';
+        openCoderFile(relPath);
+    };
+    document.getElementById('ctxDeleteBtn').onclick = () => {
+        menu.style.display = 'none';
+        deleteCoderFile(relPath);
+    };
+}
+
+document.addEventListener('click', () => {
+    const menu = document.getElementById('coderContextMenu');
+    if (menu) menu.style.display = 'none';
+});
+
+async function deleteCoderFile(relPath) {
+    if (!relPath || !confirm(`Delete "${relPath}" permanently from your PC folder?`)) return;
+    try {
+        if (localBrowserDirHandle && localBrowserFileMap && localBrowserFileMap.has(relPath)) {
+            const parts = relPath.split('/').filter(Boolean);
+            let dir = localBrowserDirHandle;
+            for (let i = 0; i < parts.length - 1; i++) {
+                dir = await dir.getDirectoryHandle(parts[i]);
+            }
+            await dir.removeEntry(parts[parts.length - 1]);
+            localBrowserFileMap.delete(relPath);
+            coderFilesCache = Array.from(localBrowserFileMap.keys()).sort();
+            renderCoderTree(coderFilesCache);
+        } else {
+            const rawRoot = (document.getElementById('coderRootInput').value || '').trim();
+            const rootPath = coderActiveRoot || (rawRoot && !rawRoot.startsWith('PC:') ? rawRoot : '');
+            if (!rootPath) throw new Error('Open a PC folder first.');
+            const res = await fetch('/api/code/file', {
+                method: 'DELETE',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ path: relPath, root: rootPath })
+            });
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+            await loadWorkspaceTree(rootPath);
+        }
+        if (openCoderTabs.has(relPath)) closeCoderTab(relPath);
+        if (window.showToast) window.showToast(`Deleted ${relPath}`, 'info');
+    } catch (err) {
+        if (window.showToast) window.showToast(`Delete failed: ${err.message}`, 'error');
+    }
 }
 
 function filterCoderFiles(q) {
@@ -514,7 +598,7 @@ function closeCoderTab(relPath, event) {
     renderCoderTabs();
 }
 
-async function saveActiveCoderFile() {
+async function saveActiveCoderFile(silent = false) {
     const relPath = document.getElementById('coderActiveFile').textContent;
     const content = getEditorCode();
     try {
@@ -524,12 +608,12 @@ async function saveActiveCoderFile() {
                 const writable = await handle.createWritable();
                 await writable.write(content);
                 await writable.close();
-                if (window.showToast) window.showToast(`Saved ${relPath} to PC`, 'success');
+                if (window.showToast && !silent) window.showToast(`Saved ${relPath} to PC`, 'success');
                 return;
             }
         }
         if (!coderActiveRoot) {
-            if (window.showToast) window.showToast('Open a PC folder first to save changes to disk.', 'warning');
+            if (window.showToast && !silent) window.showToast('Open a PC folder first to save changes to disk.', 'warning');
             return;
         }
         const res = await fetch('/api/code/save', {
@@ -540,9 +624,9 @@ async function saveActiveCoderFile() {
         });
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
-        if (window.showToast) window.showToast(`Saved ${relPath} (${data.bytes} bytes)`, 'success');
+        if (window.showToast && !silent) window.showToast(`Saved ${relPath} (${data.bytes} bytes)`, 'success');
     } catch (err) {
-        if (window.showToast) window.showToast(`Save failed: ${err.message}`, 'error');
+        if (window.showToast && !silent) window.showToast(`Save failed: ${err.message}`, 'error');
     }
 }
 
@@ -705,6 +789,8 @@ document.addEventListener('DOMContentLoaded', () => {
         };
     }
     document.getElementById('coderSandboxLabel').textContent = isCoderSandboxOn() ? 'Sandbox: ON' : 'Sandbox: OFF';
+    const asLbl = document.getElementById('coderAutoSaveLabel');
+    if (asLbl) asLbl.textContent = coderAutoSaveEnabled ? 'Auto-Save: ON' : 'Auto-Save: OFF';
     if (localStorage.getItem('ajax_coder_explorer_hidden') === '1') {
         const grid = document.getElementById('coderMainGrid');
         if (grid) grid.classList.add('explorer-hidden');

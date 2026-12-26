@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ai.neural.intent_classifier import intent_classifier
 from core.router import _maybe_auto_create_document, _maybe_navigate_internal_page
 from database.crud import create_conversation, get_conversation, update_conversation, delete_conversation
-from controllers.code_controller import list_workspace_files, read_workspace_file, save_workspace_file, create_workspace_entry, run_local_terminal_command
+from controllers.code_controller import list_workspace_files, read_workspace_file, save_workspace_file, create_workspace_entry, delete_workspace_file, run_local_terminal_command
 from controllers.system_controller import get_system_connectivity, get_proactive_alerts
 from plugins.advanced_tools.advanced_tools_plugin import (
     CreateZipArchiveTool,
@@ -205,6 +205,13 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
             mk_file = asyncio.run(create_workspace_entry({"path": "subpkg/app.py", "root": user_dir, "kind": "file"}, _current_user={"id": "pytest-user", "role": "user"}))
             self.assertTrue(mk_file["success"])
             self.assertTrue(os.path.isfile(os.path.join(user_dir, "subpkg", "app.py")))
+
+            del_res = asyncio.run(delete_workspace_file({"path": "subpkg/app.py", "root": user_dir}, _current_user={"id": "pytest-user", "role": "user"}))
+            self.assertTrue(del_res["success"])
+            self.assertFalse(os.path.isfile(os.path.join(user_dir, "subpkg", "app.py")))
+
+            with self.assertRaises(HTTPException):
+                asyncio.run(delete_workspace_file({"path": ".env", "root": user_dir}, _current_user={"id": "pytest-user", "role": "user"}))
 
     def test_open_internal_page_navigation(self):
         for q, expected_url in [
