@@ -9,7 +9,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from ai.neural.intent_classifier import intent_classifier
 from core.router import _maybe_auto_create_document, _maybe_navigate_internal_page
 from database.crud import create_conversation, get_conversation, update_conversation, delete_conversation
-from controllers.code_controller import list_workspace_files, read_workspace_file
+from controllers.code_controller import list_workspace_files, read_workspace_file, run_local_terminal_command
 from controllers.system_controller import get_system_connectivity, get_proactive_alerts
 from plugins.advanced_tools.advanced_tools_plugin import (
     CreateZipArchiveTool,
@@ -178,6 +178,17 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
             self.assertIn("hello.py", tree["files"])
             f_data = asyncio.run(read_workspace_file("hello.py", root=user_dir, _current_user={"id": "pytest-user", "role": "user"}))
             self.assertIn("user folder ok", f_data["content"])
+
+            ps_res = asyncio.run(run_local_terminal_command({"command": "Write-Output 'ps_ok'", "shell": "powershell", "root": user_dir}, _current_user={"id": "pytest-user", "role": "user"}))
+            self.assertTrue(ps_res["success"])
+            self.assertIn("ps_ok", ps_res["stdout"])
+
+            cmd_res = asyncio.run(run_local_terminal_command({"command": "echo cmd_ok", "shell": "cmd", "root": user_dir}, _current_user={"id": "pytest-user", "role": "user"}))
+            self.assertTrue(cmd_res["success"])
+            self.assertIn("cmd_ok", cmd_res["stdout"])
+
+            with self.assertRaises(HTTPException):
+                asyncio.run(run_local_terminal_command({"command": "type .env", "shell": "cmd", "root": user_dir}, _current_user={"id": "pytest-user", "role": "user"}))
 
     def test_open_internal_page_navigation(self):
         for q, expected_url in [

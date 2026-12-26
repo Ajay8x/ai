@@ -70,3 +70,57 @@ async def read_workspace_file(path: str, root: str = "", _current_user: Dict[str
     if target.stat().st_size > 200 * 1024:
         raise HTTPException(status_code=413, detail="File exceeds 200 KB preview limit.")
     return {"path": rel.replace("\\", "/"), "content": target.read_text(encoding="utf-8", errors="replace")}
+
+
+_BLOCKED_TERMINAL_PATTERNS = (
+    "format ", "diskpart", "bcdedit", "cipher /w", "shutdown", "restart-computer",
+    "stop-computer", "reg delete hklm", "rm -rf /", "del /s /q c:\\", ".env",
+)
+
+
+@code_router.post("/terminal")
+async def run_local_terminal_command(
+    payload: Dict[str, Any],
+    _current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Run a user-submitted CMD or PowerShell command in the selected PC folder on the local machine."""
+    import subprocess
+
+    if os.environ.get("VERCEL"):
+        raise HTTPException(status_code=400, detail="Local CMD/PowerShell terminal is only available when running on your PC.")
+
+    cmd = str((payload or {}).get("command") or "").strip()
+    shell_type = str((payload or {}).get("shell") or "powershell").strip().lower()
+    root = str((payload or {}).get("root") or "").strip()
+
+    if not cmd:
+        raise HTTPException(status_code=400, detail="Command is required.")
+    if len(cmd) > 1000:
+        raise HTTPException(status_code=400, detail="Command too long.")
+    cmd_low = cmd.lower()
+    if any(pat in cmd_low for pat in _BLOCKED_TERMINAL_PATTERNS):
+        raise HTTPException(status_code=403, detail="Blocked potentially destructive or restricted command.")
+
+    cwd = str(_resolve_workspace_root(root)) if root else os.path.expanduser("~")
+    if shell_type == "cmd":
+        argv = ["cmd.exe", "/c", cmd]
+    else:
+        argv = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", cmd]
+
+    def _exec():
+        return subprocess.run(argv, cwd=cwd, capture_output=True, text=True, timeout=15)
+
+    try:
+        proc = await run_in_threadpool(_exec)
+        return {
+            "success": proc.returncode == 0,
+            "returncode": proc.returncode,
+            "shell": shell_type,
+            "cwd": cwd,
+            "stdout": (proc.stdout or "").strip(),
+            "stderr": (proc.stderr or "").strip(),
+        }
+    except subprocess.TimeoutExpired:
+        return {"success": False, "returncode": -1, "shell": shell_type, "cwd": cwd, "stdout": "", "stderr": "Command timed out (15s limit)."}
+    except Exception as exc:
+        return {"success": False, "returncode": -1, "shell": shell_type, "cwd": cwd, "stdout": "", "stderr": str(exc)}

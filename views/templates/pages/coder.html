@@ -113,6 +113,14 @@
             <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false">print("Hello from AJAX AI Coding Workspace!")</textarea>
         </div>
         <div class="coder-output" id="coderOutputBox">Output will appear here...</div>
+        <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
+            <select id="coderShellSelect" style="padding:5px 8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:#0b111d; color:var(--accent-cyan);">
+                <option value="powershell">PowerShell</option>
+                <option value="cmd">CMD</option>
+            </select>
+            <input type="text" id="coderTermInput" placeholder="Run CMD / PowerShell command in PC folder..." onkeydown="if(event.key==='Enter'){runCoderTerminal();}" style="flex:1; min-width:0; padding:6px 9px; font-size:12px; font-family:var(--font-mono); border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+            <button type="button" class="chat-action-btn" onclick="runCoderTerminal()" style="padding:6px 10px; font-size:11.5px;"><i class="fa-solid fa-terminal"></i> Run</button>
+        </div>
     </div>
 
     <div class="glass-panel coder-panel">
@@ -308,6 +316,32 @@ async function runCoderPython() {
         box.textContent = [data.stdout, data.stderr, data.error].filter(Boolean).join('\n') || '(No output)';
     } catch (err) {
         box.textContent = `Error: ${err.message}`;
+    }
+}
+
+async function runCoderTerminal() {
+    const input = document.getElementById('coderTermInput');
+    const shellSel = document.getElementById('coderShellSelect');
+    const box = document.getElementById('coderOutputBox');
+    const cmd = (input.value || '').trim();
+    if (!cmd) return;
+    box.textContent = `> [${shellSel.value}] ${cmd}\nRunning...`;
+    try {
+        const res = await fetch('/api/code/terminal', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({
+                command: cmd,
+                shell: shellSel.value,
+                root: coderActiveRoot || ''
+            })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        box.textContent = `[${data.shell} @ ${data.cwd}]\n` + ([data.stdout, data.stderr].filter(Boolean).join('\n') || `(Exit code: ${data.returncode})`);
+    } catch (err) {
+        box.textContent = `Terminal Error: ${err.message}`;
     }
 }
 
