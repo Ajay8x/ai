@@ -8,7 +8,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ai.neural.intent_classifier import intent_classifier
 from core.router import _maybe_auto_create_document
-from plugins.doc_creator.doc_creator_plugin import CreateDocumentTool
+from database.crud import create_conversation, get_conversation, update_conversation, delete_conversation
+from plugins.doc_creator.doc_creator_plugin import (
+    CreateDocumentTool,
+    MergePDFsTool,
+    SplitPDFTool,
+    WatermarkPDFTool,
+)
 from plugins.sandbox_python.sandbox_plugin import RunSandboxedPythonTool
 
 
@@ -73,6 +79,42 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
                 pred = intent_classifier.predict(query)
                 self.assertEqual(pred["intent"], exp_intent)
                 self.assertEqual(pred["tool"], exp_tool)
+
+    def test_pdf_merge_split_and_watermark(self):
+        creator = CreateDocumentTool()
+        p1 = creator.execute("pdf", "Doc One", "Page one content", "pytest_m1.pdf").metadata["path"]
+        p2 = creator.execute("pdf", "Doc Two", "Page two content", "pytest_m2.pdf").metadata["path"]
+        created_files = [p1, p2]
+        try:
+            merged = MergePDFsTool().execute([p1, p2], "pytest_merged.pdf")
+            self.assertTrue(merged.success, msg=merged.error)
+            self.assertEqual(merged.metadata["pages"], 2)
+            created_files.append(merged.metadata["path"])
+
+            split_res = SplitPDFTool().execute(merged.metadata["path"], "2", "pytest_split.pdf")
+            self.assertTrue(split_res.success, msg=split_res.error)
+            self.assertEqual(split_res.metadata["pages"], 1)
+            created_files.append(split_res.metadata["path"])
+
+            wm_res = WatermarkPDFTool().execute(split_res.metadata["path"], "CONFIDENTIAL", "pytest_wm.pdf")
+            self.assertTrue(wm_res.success, msg=wm_res.error)
+            self.assertEqual(wm_res.metadata["pages"], 1)
+            created_files.append(wm_res.metadata["path"])
+        finally:
+            for f in created_files:
+                if f and os.path.exists(f):
+                    os.remove(f)
+
+    def test_conversation_rename_and_pin(self):
+        cid = create_conversation("Temp Chat", user_id="pytest-user")
+        try:
+            ok = update_conversation(cid, title="Pinned AI Notes", is_pinned=True, user_id="pytest-user")
+            self.assertTrue(ok)
+            conv = get_conversation(cid, user_id="pytest-user")
+            self.assertEqual(conv["title"], "Pinned AI Notes")
+            self.assertEqual(int(conv["is_pinned"]), 1)
+        finally:
+            delete_conversation(cid, user_id="pytest-user")
 
 
 if __name__ == "__main__":

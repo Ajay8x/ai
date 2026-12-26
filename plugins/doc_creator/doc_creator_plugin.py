@@ -479,21 +479,7 @@ class CreateDocumentTool(BaseTool):
                     else:
                         f.write(body_text + ("\n" if not body_text.endswith("\n") else ""))
 
-            # On Vercel serverless, also persist <= 8 MB docs to MongoDB so any instance can serve /api/generated-docs/{fname}
-            if os.environ.get("VERCEL"):
-                try:
-                    from database.db import is_mongo_active, get_mongo_db
-                    if is_mongo_active() and os.path.exists(out_path) and os.path.getsize(out_path) <= 8 * 1024 * 1024:
-                        with open(out_path, "rb") as rf:
-                            b64 = base64.b64encode(rf.read()).decode("ascii")
-                        get_mongo_db().generated_docs.update_one(
-                            {"filename": fname},
-                            {"$set": {"filename": fname, "content_b64": b64, "created_at": datetime.utcnow().isoformat()}},
-                            upsert=True,
-                        )
-                except Exception:
-                    pass
-
+            _persist_vercel_doc(out_path, fname)
             download_url = f"/api/generated-docs/{fname}"
             return ToolResult(
                 success=True,
@@ -504,6 +490,186 @@ class CreateDocumentTool(BaseTool):
             return ToolResult(success=False, output=None, error=f"Failed creating {fmt}: {exc}")
 
 
+def _persist_vercel_doc(out_path: str, fname: str) -> None:
+    if os.environ.get("VERCEL"):
+        try:
+            from database.db import is_mongo_active, get_mongo_db
+            if is_mongo_active() and os.path.exists(out_path) and os.path.getsize(out_path) <= 8 * 1024 * 1024:
+                with open(out_path, "rb") as rf:
+                    b64 = base64.b64encode(rf.read()).decode("ascii")
+                get_mongo_db().generated_docs.update_one(
+                    {"filename": fname},
+                    {"$set": {"filename": fname, "content_b64": b64, "created_at": datetime.utcnow().isoformat()}},
+                    upsert=True,
+                )
+        except Exception:
+            pass
+
+
+def _resolve_pdf_input(path_or_name: str) -> str:
+    p = str(path_or_name or "").strip()
+    if os.path.isfile(p):
+        return p
+    candidate = os.path.join(OUT_DIR, os.path.basename(p))
+    if os.path.isfile(candidate):
+        return candidate
+    raise FileNotFoundError(f"PDF not found: {path_or_name}")
+
+
+def _parse_page_spec(spec: str, total_pages: int) -> List[int]:
+    pages: List[int] = []
+    for part in str(spec or "").split(","):
+        part = part.strip()
+        if not part:
+            continue
+        if "-" in part:
+            a_str, b_str = part.split("-", 1)
+            a, b = max(1, int(a_str.strip())), min(total_pages, int(b_str.strip()))
+            pages.extend(range(a - 1, b))
+        else:
+            idx = int(part) - 1
+            if 0 <= idx < total_pages:
+                pages.append(idx)
+    return sorted(set(pages))
+
+
+class MergePDFsTool(BaseTool):
+    name = "merge_pdfs"
+    description = "Merge multiple PDF files into one downloadable PDF document."
+    category = ToolCategory.CUSTOM
+    permission = PermissionLevel.SAFE
+    parameters_schema = {
+        "type": "object",
+        "properties": {
+            "pdf_paths": {"type": "array", "items": {"type": "string"}, "description": "List of PDF file paths or generated filenames"},
+            "output_filename": {"type": "string", "description": "Optional output PDF filename"},
+        },
+        "required": ["pdf_paths"],
+    }
+
+    def execute(self, pdf_paths: List[str], output_filename: Optional[str] = None, **kwargs) -> ToolResult:
+        try:
+            from pypdf import PdfReader, PdfWriter
+            if not pdf_paths or len(pdf_paths) < 2:
+                return ToolResult(success=False, output=None, error="Provide at least 2 PDF files to merge.")
+            os.makedirs(OUT_DIR, exist_ok=True)
+            writer = PdfWriter()
+            for item in pdf_paths:
+                reader = PdfReader(_resolve_pdf_input(item))
+                for page in reader.pages:
+                    writer.add_page(page)
+            fname = _safe_filename(output_filename or f"Merged_PDF_{datetime.now().strftime('%Y%m%d_%H%M%S')}", "pdf")
+            out_path = os.path.abspath(os.path.join(OUT_DIR, fname))
+            with open(out_path, "wb") as f:
+                writer.write(f)
+            _persist_vercel_doc(out_path, fname)
+            download_url = f"/api/generated-docs/{fname}"
+            return ToolResult(
+                success=True,
+                output=f"Merged {len(pdf_paths)} PDFs ({len(writer.pages)} pages): [⬇ Download {fname}]({download_url})",
+                metadata={"path": out_path, "filename": fname, "download_url": download_url, "pages": len(writer.pages)},
+            )
+        except Exception as exc:
+            return ToolResult(success=False, output=None, error=f"Failed merging PDFs: {exc}")
+
+
+class SplitPDFTool(BaseTool):
+    name = "split_pdf"
+    description = "Extract specific pages or page ranges (e.g. '1-3,5') from a PDF into a new downloadable PDF."
+    category = ToolCategory.CUSTOM
+    permission = PermissionLevel.SAFE
+    parameters_schema = {
+        "type": "object",
+        "properties": {
+            "pdf_path": {"type": "string", "description": "Input PDF file path or generated filename"},
+            "pages": {"type": "string", "description": "1-based page numbers or ranges, e.g. '1-3,5'"},
+            "output_filename": {"type": "string", "description": "Optional output PDF filename"},
+        },
+        "required": ["pdf_path", "pages"],
+    }
+
+    def execute(self, pdf_path: str, pages: str, output_filename: Optional[str] = None, **kwargs) -> ToolResult:
+        try:
+            from pypdf import PdfReader, PdfWriter
+            reader = PdfReader(_resolve_pdf_input(pdf_path))
+            indices = _parse_page_spec(pages, len(reader.pages))
+            if not indices:
+                return ToolResult(success=False, output=None, error=f"No valid pages in range '{pages}' (total pages: {len(reader.pages)}).")
+            os.makedirs(OUT_DIR, exist_ok=True)
+            writer = PdfWriter()
+            for idx in indices:
+                writer.add_page(reader.pages[idx])
+            fname = _safe_filename(output_filename or f"Extracted_Pages_{datetime.now().strftime('%Y%m%d_%H%M%S')}", "pdf")
+            out_path = os.path.abspath(os.path.join(OUT_DIR, fname))
+            with open(out_path, "wb") as f:
+                writer.write(f)
+            _persist_vercel_doc(out_path, fname)
+            download_url = f"/api/generated-docs/{fname}"
+            return ToolResult(
+                success=True,
+                output=f"Extracted {len(indices)} page(s): [⬇ Download {fname}]({download_url})",
+                metadata={"path": out_path, "filename": fname, "download_url": download_url, "pages": len(indices)},
+            )
+        except Exception as exc:
+            return ToolResult(success=False, output=None, error=f"Failed splitting PDF: {exc}")
+
+
+class WatermarkPDFTool(BaseTool):
+    name = "watermark_pdf"
+    description = "Add a diagonal text watermark (e.g. 'CONFIDENTIAL') to every page of a PDF."
+    category = ToolCategory.CUSTOM
+    permission = PermissionLevel.SAFE
+    parameters_schema = {
+        "type": "object",
+        "properties": {
+            "pdf_path": {"type": "string", "description": "Input PDF file path or generated filename"},
+            "watermark_text": {"type": "string", "description": "Watermark text to overlay"},
+            "output_filename": {"type": "string", "description": "Optional output PDF filename"},
+        },
+        "required": ["pdf_path", "watermark_text"],
+    }
+
+    def execute(self, pdf_path: str, watermark_text: str, output_filename: Optional[str] = None, **kwargs) -> ToolResult:
+        try:
+            import io
+            from pypdf import PdfReader, PdfWriter
+            from reportlab.pdfgen import canvas
+            from reportlab.lib.pagesizes import letter
+
+            reader = PdfReader(_resolve_pdf_input(pdf_path))
+            buf = io.BytesIO()
+            c = canvas.Canvas(buf, pagesize=letter)
+            c.saveState()
+            c.setFillColorRGB(0.55, 0.55, 0.65, alpha=0.22)
+            c.setFont("Helvetica-Bold", 44)
+            c.translate(306, 396)
+            c.rotate(42)
+            c.drawCentredString(0, 0, str(watermark_text or "AJAX AI")[:36])
+            c.restoreState()
+            c.save()
+            buf.seek(0)
+            wm_page = PdfReader(buf).pages[0]
+
+            os.makedirs(OUT_DIR, exist_ok=True)
+            writer = PdfWriter()
+            for page in reader.pages:
+                page.merge_page(wm_page)
+                writer.add_page(page)
+            fname = _safe_filename(output_filename or f"Watermarked_{datetime.now().strftime('%Y%m%d_%H%M%S')}", "pdf")
+            out_path = os.path.abspath(os.path.join(OUT_DIR, fname))
+            with open(out_path, "wb") as f:
+                writer.write(f)
+            _persist_vercel_doc(out_path, fname)
+            download_url = f"/api/generated-docs/{fname}"
+            return ToolResult(
+                success=True,
+                output=f"Watermarked PDF ({len(writer.pages)} pages): [⬇ Download {fname}]({download_url})",
+                metadata={"path": out_path, "filename": fname, "download_url": download_url, "pages": len(writer.pages)},
+            )
+        except Exception as exc:
+            return ToolResult(success=False, output=None, error=f"Failed watermarking PDF: {exc}")
+
+
 class DocumentCreatorPlugin(BasePlugin):
     def on_load(self) -> bool:
         return True
@@ -512,4 +678,4 @@ class DocumentCreatorPlugin(BasePlugin):
         return True
 
     def get_tools(self) -> List[BaseTool]:
-        return [CreateDocumentTool()]
+        return [CreateDocumentTool(), MergePDFsTool(), SplitPDFTool(), WatermarkPDFTool()]

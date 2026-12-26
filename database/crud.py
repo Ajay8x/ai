@@ -120,6 +120,49 @@ def list_conversations(limit: int = 50, user_id: Optional[str] = None, include_a
         conn.close()
     return rows
 
+
+def update_conversation(
+    conversation_id: str,
+    title: Optional[str] = None,
+    is_pinned: Optional[bool] = None,
+    user_id: Optional[str] = None,
+) -> bool:
+    """Rename or pin/unpin a conversation session."""
+    if not get_conversation(conversation_id, user_id=user_id):
+        return False
+    now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+    if is_mongo_active():
+        try:
+            db = get_mongo_db()
+            updates: Dict[str, Any] = {"updated_at": now_str}
+            if title is not None and title.strip():
+                updates["title"] = title.strip()[:120]
+            if is_pinned is not None:
+                updates["is_pinned"] = 1 if is_pinned else 0
+            res = db.conversations.update_one({"id": conversation_id}, {"$set": updates})
+            return res.matched_count > 0
+        except Exception as e:
+            error_logger.error(f"MongoDB update_conversation error: {e}")
+
+    with DB_LOCK:
+        conn = get_db_connection()
+        cursor = conn.cursor()
+        clauses = ["updated_at = CURRENT_TIMESTAMP"]
+        params: List[Any] = []
+        if title is not None and title.strip():
+            clauses.append("title = ?")
+            params.append(title.strip()[:120])
+        if is_pinned is not None:
+            clauses.append("is_pinned = ?")
+            params.append(1 if is_pinned else 0)
+        params.append(conversation_id)
+        cursor.execute(f"UPDATE conversations SET {', '.join(clauses)} WHERE id = ?", params)
+        changed = cursor.rowcount > 0
+        conn.commit()
+        conn.close()
+    return changed
+
+
 def add_message(conversation_id: str, role: str, content: str, modality: str = "text", tokens: int = 0, user_id: Optional[str] = None) -> str:
     msg_id = str(uuid.uuid4())
     owner_id = _scope(user_id)

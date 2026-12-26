@@ -9,10 +9,10 @@
 
 | Module | Implemented & Working | Gaps / Next Incremental Work |
 |---|---|---|
-| **A. AI Chat Assistant** | Streaming SSE (`process_query_stream`), Chat IDs (`/AJAX/chat/{id}`), Per-Reply IDs + Reply-ID follow-up/PDF resolution, Copy/Regenerate/Like, Delete chat, Markdown + Highlight.js, PDF Export (`/api/conversations/{id}/export-pdf`), Markdown Export, Light/Dark themes, Multi-provider (`Gemini`, `FreeLLMAPI`, `Anthropic`, `AJAX Local`), Hindi/English/Hinglish | Chat Rename & Pin UI, Chat Folder grouping, Message Edit UI |
+| **A. AI Chat Assistant** | Streaming SSE (`process_query_stream`), Chat IDs (`/AJAX/chat/{id}`), Per-Reply IDs + Reply-ID follow-up/PDF resolution, Copy/Regenerate/Like, Rename, Pin, Search, Delete chat, Markdown + Highlight.js, PDF Export (`/api/conversations/{id}/export-pdf`), Markdown Export, Light/Dark themes, Multi-provider (`Gemini`, `FreeLLMAPI`, `Anthropic`, `AJAX Local`), Hindi/English/Hinglish | Chat Folder grouping, Message Edit UI |
 | **B. Autonomous AI Agent** | 102-class ONNX Intent Classifier (`1,095` vocab), Multi-step tool-calling loop in `process_query_stream` (up to 3 rounds), Live Antigravity-style tool step pills (`tool_start` / `tool_result`), Permission levels (`SAFE`, `CONFIRM_REQUIRED`), Audit logging | Task cancellation mid-tool-loop UI, Multi-agent handoff UI |
 | **C. Document Viewer** | Document upload & management (`/AJAX/documents`), RAG indexing (`pypdf`, `python-docx`, text), GraphRAG knowledge graph (`data/knowledge/graph_db.json`) | In-app multi-tab previewer for XLS/PPTX/images |
-| **D. Document Creator** | `DocumentCreator` plugin supporting **9 formats**: Styled + Hindi Unicode PDF (`reportlab.platypus`), DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, HTML + `/api/generated-docs/{filename}` (local + Vercel `/tmp` + MongoDB cache) | PDF Merge/Split/Watermark tools |
+| **D. Document Creator** | `DocumentCreator` plugin supporting **9 formats**: Styled + Hindi Unicode PDF (`reportlab.platypus`), DOCX, XLSX, PPTX, TXT, MD, CSV, JSON, HTML + **PDF Merge (`merge_pdfs`), Split (`split_pdf`), Watermark (`watermark_pdf`)** + `/api/generated-docs/{filename}` (local + Vercel `/tmp` + MongoDB cache) | Batch folder converter UI |
 | **E. Document Summarizer** | Chunked RAG + GraphRAG Q&A & summaries in English, Hindi, Hinglish, Active Document selector (`Auto`, `None`, or specific doc) | Dedicated `/AJAX/summarizer` batch page |
 | **F. Coding Agent** | Code generation, Inline Python Run button (`Sandbox: ON/OFF` toggle via `/api/code/run` & `SandboxPython`), Code copy | Embedded Monaco Editor + file tree workspace |
 | **G. Web Research Agent** | `search_web` (DuckDuckGo), `search_wikipedia`, `deep_research`, `search_public_apis` | Playwright browser tab automation page |
@@ -32,3 +32,4 @@
 5. Mobile responsive Chat Studio UI — commit `164396c`.
 6. Vercel `/tmp` + MongoDB serverless compatibility — commit `603cae5`.
 7. Antigravity multi-step streaming tool loop + live tool pills + 1-click Chat PDF export — commit `6ce0f59`.
+8. Chat Rename, Pin (`PATCH /api/conversations/{id}`), Sidebar Chat Search, and PDF Merge / Split / Watermark tools (`merge_pdfs`, `split_pdf`, `watermark_pdf`).

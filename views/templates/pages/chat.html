@@ -554,6 +554,8 @@
             <span id="sessionsToggleIcon" style="font-size:11px; color:var(--accent-cyan); font-weight:600;"><i class="fa-solid fa-chevron-down"></i></span>
         </button>
 
+        <input type="text" id="chatSessionSearchInput" oninput="filterChatSessions(this.value)" placeholder="Search chats..." style="width:100%; box-sizing:border-box; padding:7px 10px; margin-bottom:8px; font-size:12px; border-radius:8px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main); outline:none;">
+
         <!-- Hidden by Default: Shows only when user clicks -->
         <div id="chatSessionsList" class="chat-sessions-scrollable">
             <div style="font-size:12.5px; color:var(--text-dim); padding:8px;">Loading conversations...</div>
@@ -1019,18 +1021,25 @@
                 list.innerHTML = convs.map(c => {
                     const sid = c.conversation_id || c.id || '';
                     const shortSid = sid.length > 16 ? sid.substring(0, 14) + '...' : sid;
+                    const pinned = Boolean(c.is_pinned);
+                    const safeTitle = String(c.title || shortSid).replace(/'/g, "\\'").replace(/"/g, '&quot;');
                     return `
                     <div class="session-item-card ${sid === activeId ? 'active' : ''}"
+                         data-search="${(c.title || '').toLowerCase()} ${sid.toLowerCase()}"
                          onclick="switchSession('${sid}'); toggleMobileChatDrawer(false);"
                          title="${c.title || sid} (ID: ${sid})">
-                        <span class="session-item-icon"><i class="fa-regular fa-comment-dots"></i></span>
+                        <span class="session-item-icon">${pinned ? '<i class="fa-solid fa-thumbtack" style="color:var(--accent-amber);"></i>' : '<i class="fa-regular fa-comment-dots"></i>'}</span>
                         <div style="display:flex; flex-direction:column; min-width:0; flex:1;">
                             <span class="session-item-title">${c.title || shortSid}</span>
                             <span style="font-size:10px; font-family:var(--font-mono); color:var(--text-dim); opacity:0.85; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">#${sid}</span>
                         </div>
-                        <button type="button" onclick="deleteSessionItem('${sid}', event)" title="Delete Chat" style="background:none; border:none; color:var(--text-dim); cursor:pointer; padding:2px 5px; font-size:11px; flex-shrink:0;">✕</button>
+                        <button type="button" onclick="pinSessionItem('${sid}', ${pinned ? 'false' : 'true'}, event)" title="${pinned ? 'Unpin' : 'Pin'} Chat" style="background:none; border:none; color:${pinned ? 'var(--accent-amber)' : 'var(--text-dim)'}; cursor:pointer; padding:2px 4px; font-size:11px; flex-shrink:0;"><i class="fa-solid fa-thumbtack"></i></button>
+                        <button type="button" onclick="renameSessionItem('${sid}', '${safeTitle}', event)" title="Rename Chat" style="background:none; border:none; color:var(--text-dim); cursor:pointer; padding:2px 4px; font-size:11px; flex-shrink:0;"><i class="fa-solid fa-pen"></i></button>
+                        <button type="button" onclick="deleteSessionItem('${sid}', event)" title="Delete Chat" style="background:none; border:none; color:var(--text-dim); cursor:pointer; padding:2px 4px; font-size:11px; flex-shrink:0;">✕</button>
                     </div>`;
                 }).join('');
+                const searchEl = document.getElementById('chatSessionSearchInput');
+                if (searchEl && searchEl.value) filterChatSessions(searchEl.value);
             } else {
                 list.innerHTML = '<div style="font-size:12px; color:var(--text-dim); padding:6px;">No past sessions found.</div>';
             }
@@ -1172,6 +1181,45 @@
         const chips = document.getElementById('chatStarterChips');
         if (chips) chips.style.display = 'flex';
         window.showToast('Chat feed cleared', 'info');
+    }
+
+    function filterChatSessions(query) {
+        const q = String(query || '').trim().toLowerCase();
+        document.querySelectorAll('#chatSessionsList .session-item-card').forEach(card => {
+            const hay = card.dataset.search || card.innerText.toLowerCase();
+            card.style.display = (!q || hay.includes(q)) ? 'flex' : 'none';
+        });
+    }
+
+    async function pinSessionItem(sid, nextPin, event) {
+        if (event) event.stopPropagation();
+        if (!sid) return;
+        try {
+            await fetch(`/api/conversations/${encodeURIComponent(sid)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ is_pinned: !!nextPin })
+            });
+            loadSessions();
+        } catch (_) {}
+    }
+
+    async function renameSessionItem(sid, currentTitle, event) {
+        if (event) event.stopPropagation();
+        if (!sid) return;
+        const newTitle = prompt('Rename chat session:', currentTitle || '');
+        if (!newTitle || !newTitle.trim()) return;
+        try {
+            await fetch(`/api/conversations/${encodeURIComponent(sid)}`, {
+                method: 'PATCH',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ title: newTitle.trim() })
+            });
+            loadSessions();
+            if (window.showToast) window.showToast('Chat renamed', 'success');
+        } catch (_) {}
     }
 
     async function deleteSessionItem(sid, event) {

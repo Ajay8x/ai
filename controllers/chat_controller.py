@@ -13,6 +13,7 @@ from database.crud import (
     create_conversation,
     get_conversation,
     list_conversations,
+    update_conversation,
     get_conversation_messages,
     delete_conversation
 )
@@ -92,6 +93,18 @@ async def remove_conversation(conv_id: str, current_user: Dict[str, Any] = Depen
     """Delete a conversation session and all its messages."""
     success = delete_conversation(conv_id, user_id=current_user["id"])
     return {"success": success, "conversation_id": conv_id}
+
+
+@chat_router.patch("/conversations/{conv_id}")
+async def patch_conversation(conv_id: str, payload: Dict[str, Any], current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Rename or pin/unpin a conversation session."""
+    from fastapi import HTTPException
+    title = payload.get("title") if isinstance(payload, dict) else None
+    is_pinned = payload.get("is_pinned") if isinstance(payload, dict) else None
+    ok = update_conversation(conv_id, title=title, is_pinned=is_pinned, user_id=current_user["id"])
+    if not ok:
+        raise HTTPException(status_code=404, detail="Conversation not found.")
+    return {"success": True, "conversation_id": conv_id}
 
 
 @chat_router.post("/conversations/{conv_id}/export-pdf")
