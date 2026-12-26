@@ -115,6 +115,18 @@ INTENT_TOOL_MAP: Dict[str, Optional[str]] = {
     "TRACK_EARTHQUAKES": "get_recent_earthquakes",
     "CONVERT_CURRENCY": "convert_currency",
     "PUBLIC_HOLIDAYS": "get_public_holidays",
+    "IP_ADDRESS": "get_ip_address",
+    "STARTUP_BRIEFING": "get_startup_briefing",
+    "HEARTBEAT_CHECK": "heartbeat_check",
+    "LIST_CALENDAR": "list_calendar_events",
+    "READ_CLIPBOARD": "read_clipboard",
+    "SCREENSHOT": "take_screenshot",
+    "SCREEN_OCR": "read_screen_ocr",
+    "VOLUME_CONTROL": "control_volume",
+    "ENCRYPTED_BACKUP": "export_encrypted_backup",
+    "LIST_BACKUPS": "list_backups",
+    "READ_NOTES": "read_quick_notes",
+    "WEATHER_FORECAST": "get_weather_forecast",
     "OPEN_APPLICATION": None,
     "CLOSE_APPLICATION": None,
     "WRITE_CODE": None,
@@ -734,14 +746,14 @@ class IntentClassifier:
             else:
                 entities["query"] = text_clean
 
-        elif final_intent == "WEATHER":
+        elif final_intent in ["WEATHER", "WEATHER_FORECAST"]:
             # Match Hindi pattern: "<city> me/ka mausam"
             m_hindi = re.search(r'([a-zA-Z\u0900-\u097F]+)\s+(?:me|ka|ki|ke)\s+mausam', text_clean)
             # Match English pattern: "weather in/at/for <city>"
             m_eng = re.search(r'(?:in|for|at|weather\s+in|weather\s+of|forecast\s+for)\s+([a-zA-Z\u0900-\u097F]+)', text_clean)
-            if m_hindi:
+            if m_hindi and m_hindi.group(1).strip().lower() not in {"aaj", "kal", "abhi", "dinon", "hafte", "subah", "sham", "raat", "today", "tomorrow"}:
                 entities["city"] = m_hindi.group(1).strip().title()
-            elif m_eng:
+            elif m_eng and m_eng.group(1).strip().lower() not in {"today", "tomorrow", "week", "next"}:
                 entities["city"] = m_eng.group(1).strip().title()
             else:
                 # Check known Indian and major global cities in query
@@ -768,6 +780,14 @@ class IntentClassifier:
                 entities["note"] = m.group(1).strip()
             else:
                 entities["query"] = text_clean
+
+        elif final_intent == "VOLUME_CONTROL":
+            if any(w in text_clean for w in ("mute", "band", "silent", "chup")):
+                entities["action"] = "unmute" if "unmute" in text_clean else "mute"
+            elif any(w in text_clean for w in ("down", "kam", "ghatao", "decrease", "dhima", "slow")):
+                entities["action"] = "down"
+            else:
+                entities["action"] = "up"
 
         elif final_intent in ["SEARCH_FILE", "READ_FILE"]:
             m = re.search(r'(?:find|search|read|open|dekho)\s+(?:file\s+)?([a-zA-Z0-9_\-\.]+\.[a-zA-Z0-9]+)', text_clean)

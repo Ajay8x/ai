@@ -222,6 +222,150 @@
         "jo maine yaad rakhne ko bola tha woh batao",
         "meri preferences yaad hain"
       ]
+    },
+    {
+      "intent": "IP_ADDRESS",
+      "tool": "get_ip_address",
+      "patterns": [
+        "mera ip dikhao",
+        "ip address kya hai",
+        "show my ip",
+        "what is my ip address",
+        "network ip batao",
+        "meri ip batao"
+      ]
+    },
+    {
+      "intent": "STARTUP_BRIEFING",
+      "tool": "get_startup_briefing",
+      "patterns": [
+        "aaj ka briefing do",
+        "morning briefing sunao",
+        "subah ka briefing",
+        "daily briefing batao",
+        "give me startup briefing",
+        "aaj ka summary do"
+      ]
+    },
+    {
+      "intent": "HEARTBEAT_CHECK",
+      "tool": "heartbeat_check",
+      "patterns": [
+        "pc health check karo",
+        "heartbeat check chalao",
+        "system diagnostics check",
+        "disk aur cpu alert check karo",
+        "run heartbeat check",
+        "system health report"
+      ]
+    },
+    {
+      "intent": "LIST_CALENDAR",
+      "tool": "list_calendar_events",
+      "patterns": [
+        "calendar events dikhao",
+        "aaj ke events kya hain",
+        "mera schedule batao",
+        "upcoming reminders dikhao",
+        "list calendar events",
+        "aaj ki meetings"
+      ]
+    },
+    {
+      "intent": "READ_CLIPBOARD",
+      "tool": "read_clipboard",
+      "patterns": [
+        "clipboard padho",
+        "maine kya copy kiya hai",
+        "clipboard mein kya hai",
+        "show clipboard",
+        "read clipboard",
+        "copied text dikhao"
+      ]
+    },
+    {
+      "intent": "SCREENSHOT",
+      "tool": "take_screenshot",
+      "patterns": [
+        "screenshot lo",
+        "screen capture karo",
+        "screen ki photo khicho",
+        "take screenshot",
+        "capture screen",
+        "screenshot le lo"
+      ]
+    },
+    {
+      "intent": "SCREEN_OCR",
+      "tool": "read_screen_ocr",
+      "patterns": [
+        "screen padho",
+        "screen par kya likha hai",
+        "read screen text",
+        "screen ocr chalao",
+        "screen ka text nikalo",
+        "screen text read karo"
+      ]
+    },
+    {
+      "intent": "VOLUME_CONTROL",
+      "tool": "control_volume",
+      "patterns": [
+        "volume badhao",
+        "awaz kam karo",
+        "sound mute kar do",
+        "volume up karo",
+        "volume down karo",
+        "unmute karo"
+      ]
+    },
+    {
+      "intent": "ENCRYPTED_BACKUP",
+      "tool": "export_encrypted_backup",
+      "patterns": [
+        "data backup banao",
+        "encrypted backup karo",
+        "backup export karo",
+        "create encrypted backup",
+        "ajax data backup lo",
+        "database backup save karo"
+      ]
+    },
+    {
+      "intent": "LIST_BACKUPS",
+      "tool": "list_backups",
+      "patterns": [
+        "backups dikhao",
+        "saved backups list karo",
+        "mere backups kahan hain",
+        "list backups",
+        "show all backups",
+        "kitne backups hain"
+      ]
+    },
+    {
+      "intent": "READ_NOTES",
+      "tool": "read_quick_notes",
+      "patterns": [
+        "mere notes dikhao",
+        "quick notes padho",
+        "saved notes batao",
+        "read quick notes",
+        "show my notes",
+        "notes list karo"
+      ]
+    },
+    {
+      "intent": "WEATHER_FORECAST",
+      "tool": "get_weather_forecast",
+      "patterns": [
+        "kal ka mausam kaisa rahega",
+        "weather forecast batao",
+        "aane wale dinon ka mausam",
+        "5 day weather forecast",
+        "barish hogi kya kal",
+        "weekly weather forecast"
+      ]
     }
   ]
 }
