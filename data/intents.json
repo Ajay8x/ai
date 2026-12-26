@@ -881,7 +881,8 @@
         "\u0935\u094d\u0939\u093e\u091f \u0907\u0938 \u0906\u0908 \u091f\u093e\u0907\u092a\u094d\u0938 \u0911\u092b\u093c \u090f \u0906\u0908",
         "\u0935\u094d\u0939\u093e\u091f \u0907\u0938 \u0906\u0908",
         "\u0924\u0941\u092e\u094d\u0939\u093e\u0930\u093e \u0928\u093e\u092e \u0915\u094d\u092f\u093e \u0939\u0948",
-        "explain document in detail with example"
+        "explain document in detail with example",
+        "what is admin"
       ],
       "tool": "search_wikipedia"
     },
@@ -1674,7 +1675,8 @@
         "computer me assignment file dhundo",
         "find downloads folder",
         "locate text documents",
-        "explain two-phase system in detail with example"
+        "explain two-phase system in detail with example",
+        "explain system/network admin in detail with example"
       ],
       "tool": "search_files"
     },
