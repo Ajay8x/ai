@@ -7,7 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from ai.neural.intent_classifier import intent_classifier
-from core.router import _maybe_auto_create_document
+from core.router import _maybe_auto_create_document, _maybe_navigate_internal_page
 from database.crud import create_conversation, get_conversation, update_conversation, delete_conversation
 from controllers.code_controller import list_workspace_files, read_workspace_file
 from controllers.system_controller import get_system_connectivity, get_proactive_alerts
@@ -168,6 +168,24 @@ class TestJarvisPluginsAndRouting(unittest.TestCase):
             asyncio.run(read_workspace_file(".env", {"id": "pytest-user", "role": "user"}))
         with self.assertRaises(HTTPException):
             asyncio.run(read_workspace_file("../secret.txt", {"id": "pytest-user", "role": "user"}))
+
+    def test_open_internal_page_navigation(self):
+        for q, expected_url in [
+            ("open ide", "/AJAX/coder"),
+            ("open chat", "/AJAX/chat"),
+            ("dashboard kholo", "/AJAX/dashboard"),
+            ("open documents", "/AJAX/documents"),
+            ("open memory", "/AJAX/memory"),
+            ("open brain", "/AJAX/brain"),
+            ("open intents", "/AJAX/intents"),
+            ("open system", "/AJAX/system"),
+            ("open settings", "/AJAX/settings"),
+            ("open admin", "/AJAX/admin"),
+        ]:
+            with self.subTest(q=q):
+                nav = _maybe_navigate_internal_page(q)
+                self.assertIsNotNone(nav)
+                self.assertEqual(nav["url"], expected_url)
 
 
 if __name__ == "__main__":

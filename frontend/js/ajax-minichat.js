@@ -217,6 +217,9 @@
                         if (dataStr === '[DONE]') break;
                         try {
                             const parsed = JSON.parse(dataStr);
+                            if (parsed.navigate_url) {
+                                setTimeout(() => { window.location.href = parsed.navigate_url; }, 350);
+                            }
                             if (parsed.token) {
                                 fullText += parsed.token;
                                 aiMsgDiv.textContent = fullText;

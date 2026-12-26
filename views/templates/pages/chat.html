@@ -1660,6 +1660,9 @@
                         if (dataStr === '[DONE]') break;
                         try {
                             const parsed = JSON.parse(dataStr);
+                            if (parsed.navigate_url) {
+                                setTimeout(() => { window.location.href = parsed.navigate_url; }, 350);
+                            }
                             if (parsed.type === 'tool_start' && parsed.tool) {
                                 ind.textContent = `🔧 Running ${parsed.tool}...`;
                                 let toolTray = aiMsgDiv.parentElement.querySelector('.ajax-tool-steps');

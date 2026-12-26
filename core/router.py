@@ -185,6 +185,30 @@ def sanitize_model_output(text: str) -> str:
     return cleaned.strip()
 
 
+def _maybe_navigate_internal_page(query: str) -> Optional[Dict[str, str]]:
+    """Detect commands like 'open ide', 'open settings', 'dashboard kholo' and return target AJAX route."""
+    import re
+    q = (query or "").strip().lower()
+    if not re.search(r"\b(open|go\s+to|launch|show|kholo|khol\s+do|dikhao|chalo)\b", q):
+        return None
+    routes = [
+        (("ide", "coder", "coding agent", "coding workspace", "code editor"), "/AJAX/coder", "Coding Agent IDE"),
+        (("chat studio", "ai chat", "new chat", "chat"), "/AJAX/chat", "AI Chat Studio"),
+        (("dashboard", "home", "command center"), "/AJAX/dashboard", "Command Center Dashboard"),
+        (("documents", "document", "rag", "pdf tools"), "/AJAX/documents", "Documents & RAG"),
+        (("memory", "memories"), "/AJAX/memory", "Memory Manager"),
+        (("brain", "neural"), "/AJAX/brain", "Brain & Neural Intent"),
+        (("intents", "intent catalog"), "/AJAX/intents", "Intent Catalog"),
+        (("system", "diagnostics", "system monitor"), "/AJAX/system", "System Diagnostics"),
+        (("settings", "setting"), "/AJAX/settings", "Settings"),
+        (("admin", "admin panel"), "/AJAX/admin", "Admin Panel"),
+    ]
+    for keywords, url, label in routes:
+        if any(re.search(rf"\b{re.escape(kw)}\b", q) for kw in keywords):
+            return {"url": url, "label": label, "text": f"Opening **{label}** ([{url}]({url}))..."}
+    return None
+
+
 def _maybe_auto_create_document(
     query: str,
     language: str = "en",
@@ -420,6 +444,18 @@ class RequestRouter:
 
         # Save as candidate for continuous learning
         add_training_example(raw_text=query, intent=intent, entities=entities, confidence=confidence, source=modality, user_id=user_id)
+
+        nav = _maybe_navigate_internal_page(query)
+        if nav is not None:
+            add_message(conversation_id, "assistant", nav["text"], user_id=user_id)
+            return {
+                "response": nav["text"],
+                "intent": "NAVIGATE_PAGE",
+                "confidence": 1.0,
+                "tool_called": "navigate_page",
+                "tool_result": {"url": nav["url"], "label": nav["label"]},
+                "navigate_url": nav["url"],
+            }
 
         # Step 1.5: Auto-run document creation when user explicitly asks to create PDF/DOCX/XLSX/PPTX/etc.
         auto_doc = _maybe_auto_create_document(
@@ -682,6 +718,13 @@ class RequestRouter:
 
         # Notify intent metadata
         yield f"data: {json.dumps({'type': 'meta', 'intent': intent, 'confidence': confidence, 'tool': direct_tool})}\n\n"
+
+        nav = _maybe_navigate_internal_page(query)
+        if nav is not None:
+            add_message(conversation_id, "assistant", nav["text"], user_id=user_id)
+            yield f"data: {json.dumps({'type': 'token', 'token': nav['text']})}\n\n"
+            yield f"data: {json.dumps({'type': 'done', 'response': nav['text'], 'intent': 'NAVIGATE_PAGE', 'navigate_url': nav['url']})}\n\n"
+            return
 
         # Auto-run document creation in stream mode as well
         auto_doc = _maybe_auto_create_document(
