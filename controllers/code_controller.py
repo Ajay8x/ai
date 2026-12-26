@@ -72,6 +72,30 @@ async def read_workspace_file(path: str, root: str = "", _current_user: Dict[str
     return {"path": rel.replace("\\", "/"), "content": target.read_text(encoding="utf-8", errors="replace")}
 
 
+@code_router.post("/save")
+async def save_workspace_file(
+    payload: Dict[str, Any],
+    _current_user: Dict[str, Any] = Depends(require_authenticated_user),
+):
+    """Save edited code to a user-selected PC folder file (never inside AJAX AI server root or .env)."""
+    rel = str((payload or {}).get("path") or "").strip().lstrip("/\\")
+    root = str((payload or {}).get("root") or "").strip()
+    content = str((payload or {}).get("content") or "")
+    if not root:
+        raise HTTPException(status_code=400, detail="A user PC folder root is required to save.")
+    if not rel or ".." in rel or os.path.basename(rel).startswith(".env"):
+        raise HTTPException(status_code=400, detail="Invalid or restricted file path.")
+    base_dir = _resolve_workspace_root(root)
+    target = (base_dir / rel).resolve()
+    if not str(target).startswith(str(base_dir)):
+        raise HTTPException(status_code=403, detail="Path escapes selected PC folder.")
+    if target.suffix.lower() not in _ALLOWED_EXTS:
+        raise HTTPException(status_code=400, detail="Unsupported file extension for IDE save.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(content, encoding="utf-8")
+    return {"success": True, "path": rel.replace("\\", "/"), "bytes": len(content.encode("utf-8"))}
+
+
 _BLOCKED_TERMINAL_PATTERNS = (
     "format ", "diskpart", "bcdedit", "cipher /w", "shutdown", "restart-computer",
     "stop-computer", "reg delete hklm", "rm -rf /", "del /s /q c:\\", ".env",

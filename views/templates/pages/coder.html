@@ -41,6 +41,32 @@
     background: rgba(0, 242, 254, 0.12);
     color: var(--accent-cyan);
 }
+.coder-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    margin-bottom: 6px;
+    min-height: 26px;
+}
+.coder-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.coder-tab.active {
+    border-color: rgba(0, 242, 254, 0.45);
+    background: rgba(0, 242, 254, 0.12);
+    color: var(--accent-cyan);
+}
 .coder-editor-wrap {
     flex: 1;
     min-height: 260px;
@@ -73,6 +99,58 @@
     font-size: 12px;
     white-space: pre-wrap;
 }
+.coder-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    margin-bottom: 6px;
+    min-height: 26px;
+}
+.coder-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.coder-tab.active {
+    border-color: rgba(0, 242, 254, 0.45);
+    background: rgba(0, 242, 254, 0.12);
+    color: var(--accent-cyan);
+}
+.coder-tabs {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    margin-bottom: 6px;
+    min-height: 26px;
+}
+.coder-tab {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 3px 8px;
+    font-size: 11px;
+    font-family: var(--font-mono);
+    border-radius: 6px;
+    border: 1px solid var(--border-subtle);
+    background: rgba(255, 255, 255, 0.04);
+    color: var(--text-muted);
+    cursor: pointer;
+    white-space: nowrap;
+}
+.coder-tab.active {
+    border-color: rgba(0, 242, 254, 0.45);
+    background: rgba(0, 242, 254, 0.12);
+    color: var(--accent-cyan);
+}
 @media (max-width: 980px) {
     .coder-grid { grid-template-columns: 1fr; height: auto; }
     .coder-editor-wrap { min-height: 300px; }
@@ -101,6 +179,9 @@
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
             <span id="coderActiveFile" style="font-family:var(--font-mono); font-size:12px; color:var(--accent-cyan);">scratch.py</span>
             <div style="display:flex; gap:6px; align-items:center;">
+                <button type="button" class="chat-action-btn" id="coderSaveBtn" onclick="saveActiveCoderFile()" title="Save changes to PC file">
+                    <i class="fa-solid fa-floppy-disk" style="color:var(--accent-cyan);"></i> Save
+                </button>
                 <button type="button" class="chat-action-btn" id="coderSandboxBtn" onclick="toggleCoderSandbox()">
                     <i class="fa-solid fa-shield-halved" style="color:var(--accent-amber);"></i> <span id="coderSandboxLabel">Sandbox: OFF</span>
                 </button>
@@ -109,6 +190,7 @@
                 </button>
             </div>
         </div>
+        <div class="coder-tabs" id="coderTabsBar"></div>
         <div class="coder-editor-wrap" id="coderEditorContainer">
             <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false">print("Hello from AJAX AI Coding Workspace!")</textarea>
         </div>
@@ -149,6 +231,8 @@ let monacoEditorInstance = null;
 let coderFilesCache = [];
 let coderActiveRoot = '';
 let localBrowserFileMap = null; // Map<relPath, File|FileSystemFileHandle> when opened via PC Folder picker
+let openCoderTabs = new Map(); // relPath -> { content, lang }
+let activeCoderTabPath = 'scratch.py';
 
 function getEditorCode() {
     return monacoEditorInstance ? monacoEditorInstance.getValue() : document.getElementById('coderFallbackEditor').value;
@@ -287,9 +371,88 @@ async function openCoderFile(relPath) {
         document.getElementById('coderActiveFile').textContent = relPath;
         const ext = (relPath.split('.').pop() || '').toLowerCase();
         const langMap = { py: 'python', js: 'javascript', ts: 'typescript', html: 'html', css: 'css', json: 'json', md: 'markdown', sql: 'sql', java: 'java', c: 'c', cpp: 'cpp' };
-        setEditorCode(content, langMap[ext] || 'plaintext');
+        const lang = langMap[ext] || 'plaintext';
+        if (activeCoderTabPath && openCoderTabs.has(activeCoderTabPath)) {
+            openCoderTabs.get(activeCoderTabPath).content = getEditorCode();
+        }
+        openCoderTabs.set(relPath, { content, lang });
+        activeCoderTabPath = relPath;
+        renderCoderTabs();
+        setEditorCode(content, lang);
     } catch (err) {
         if (window.showToast) window.showToast(err.message, 'error');
+    }
+}
+
+function renderCoderTabs() {
+    const bar = document.getElementById('coderTabsBar');
+    if (!bar) return;
+    bar.innerHTML = Array.from(openCoderTabs.keys()).map(p => {
+        const name = p.split('/').pop();
+        const safe = p.replace(/\\/g, '/').replace(/'/g, "\\'");
+        return `<span class="coder-tab ${p === activeCoderTabPath ? 'active' : ''}" onclick="switchCoderTab('${safe}')" title="${p}">
+            <span>${name}</span>
+            <span onclick="closeCoderTab('${safe}', event)" style="opacity:0.7; margin-left:2px;">×</span>
+        </span>`;
+    }).join('');
+}
+
+function switchCoderTab(relPath) {
+    if (!openCoderTabs.has(relPath)) return;
+    if (activeCoderTabPath && openCoderTabs.has(activeCoderTabPath)) {
+        openCoderTabs.get(activeCoderTabPath).content = getEditorCode();
+    }
+    const tab = openCoderTabs.get(relPath);
+    activeCoderTabPath = relPath;
+    document.getElementById('coderActiveFile').textContent = relPath;
+    renderCoderTabs();
+    setEditorCode(tab.content, tab.lang);
+}
+
+function closeCoderTab(relPath, event) {
+    if (event) event.stopPropagation();
+    openCoderTabs.delete(relPath);
+    if (activeCoderTabPath === relPath) {
+        const next = Array.from(openCoderTabs.keys()).pop();
+        if (next) {
+            switchCoderTab(next);
+            return;
+        }
+        activeCoderTabPath = 'scratch.py';
+        document.getElementById('coderActiveFile').textContent = 'scratch.py';
+    }
+    renderCoderTabs();
+}
+
+async function saveActiveCoderFile() {
+    const relPath = document.getElementById('coderActiveFile').textContent;
+    const content = getEditorCode();
+    try {
+        if (localBrowserFileMap && localBrowserFileMap.has(relPath)) {
+            const handle = localBrowserFileMap.get(relPath);
+            if (handle.createWritable) {
+                const writable = await handle.createWritable();
+                await writable.write(content);
+                await writable.close();
+                if (window.showToast) window.showToast(`Saved ${relPath} to PC`, 'success');
+                return;
+            }
+        }
+        if (!coderActiveRoot) {
+            if (window.showToast) window.showToast('Open a PC folder first to save changes to disk.', 'warning');
+            return;
+        }
+        const res = await fetch('/api/code/save', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ path: relPath, root: coderActiveRoot, content })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (window.showToast) window.showToast(`Saved ${relPath} (${data.bytes} bytes)`, 'success');
+    } catch (err) {
+        if (window.showToast) window.showToast(`Save failed: ${err.message}`, 'error');
     }
 }
 
@@ -368,6 +531,22 @@ async function askCoderAI(presetPrompt = '') {
         const data = await res.json();
         const text = data.response || data.detail || 'No response.';
         out.innerHTML = window.renderMarkdown ? window.renderMarkdown(text) : text;
+        out.querySelectorAll('pre code').forEach((codeEl) => {
+            const pre = codeEl.closest('pre');
+            if (!pre) return;
+            const bar = document.createElement('div');
+            bar.style.cssText = 'display:flex; gap:6px; margin:4px 0 8px 0;';
+            const applyBtn = document.createElement('button');
+            applyBtn.type = 'button';
+            applyBtn.className = 'chat-action-btn';
+            applyBtn.innerHTML = '<i class="fa-solid fa-bolt" style="color:var(--accent-emerald);"></i> Apply to Editor';
+            applyBtn.onclick = () => {
+                setEditorCode(codeEl.innerText || '');
+                if (window.showToast) window.showToast('Applied AI code to editor (click Save to write to PC)', 'success');
+            };
+            bar.appendChild(applyBtn);
+            pre.insertAdjacentElement('afterend', bar);
+        });
     } catch (err) {
         out.textContent = `Error: ${err.message}`;
     }
