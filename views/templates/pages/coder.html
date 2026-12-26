@@ -827,13 +827,18 @@ async function askCoderAI(presetPrompt = '') {
     out.innerHTML = '<i class="fa-solid fa-circle-notch fa-spin"></i> Analyzing code...';
     const fname = document.getElementById('coderActiveFile').textContent;
     const code = getEditorCode().slice(0, 8000);
+    const ideInstruction = (
+        `${q}\n\nActive File: ${fname}\n`
+        + `If new files or folders are needed, suggest exact paths using "Create file: path/to/file.ext" or "Create folder: path/to/dir" followed by fenced code blocks so the user can approve and create them.\n`
+        + `\`\`\`\n${code}\n\`\`\``
+    );
     try {
         const res = await fetch('/api/chat', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             credentials: 'same-origin',
             body: JSON.stringify({
-                query: `${q}\n\nFile: ${fname}\n\`\`\`\n${code}\n\`\`\``,
+                query: ideInstruction,
                 language: window.ajaxState ? window.ajaxState.getLanguage() : 'en',
                 modality: 'coder_ide'
             })
@@ -841,24 +846,129 @@ async function askCoderAI(presetPrompt = '') {
         const data = await res.json();
         const text = data.response || data.detail || 'No response.';
         out.innerHTML = window.renderMarkdown ? window.renderMarkdown(text) : text;
+
+        // Detect suggested folders in AI text (e.g. "Create folder: src/utils" or "mkdir src/utils")
+        const folderMatches = Array.from(text.matchAll(/(?:create\s+folder|mkdir)\s*[:\s]+[`"']?([A-Za-z0-9_.\-\/]+)[`"']?/ig));
+        if (folderMatches.length) {
+            const fBar = document.createElement('div');
+            fBar.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin:6px 0 8px 0;';
+            const seen = new Set();
+            for (const m of folderMatches) {
+                const folderName = (m[1] || '').trim().replace(/^[/\\]+|[/\\]+$/g, '');
+                if (!folderName || seen.has(folderName)) continue;
+                seen.add(folderName);
+                const mkBtn = document.createElement('button');
+                mkBtn.type = 'button';
+                mkBtn.className = 'coder-btn';
+                mkBtn.innerHTML = `<i class="fa-solid fa-folder-plus" style="color:var(--accent-amber);"></i> Create Folder: ${folderName}`;
+                mkBtn.onclick = async () => {
+                    if (!confirm(`Create folder "${folderName}" in your opened PC folder?`)) return;
+                    await createNamedCoderItem('folder', folderName);
+                };
+                fBar.appendChild(mkBtn);
+            }
+            if (fBar.children.length) out.prepend(fBar);
+        }
+
+        // Detect suggested file names near code blocks
+        const fileHints = Array.from(text.matchAll(/(?:create\s+file|file)\s*[:\s]+[`"']?([A-Za-z0-9_.\-\/]+\.[A-Za-z0-9]+)[`"']?/ig)).map(m => m[1]);
+        let blockIdx = 0;
         out.querySelectorAll('pre code').forEach((codeEl) => {
             const pre = codeEl.closest('pre');
             if (!pre) return;
+            const suggestedPath = fileHints[blockIdx] || '';
+            blockIdx += 1;
+
             const bar = document.createElement('div');
-            bar.style.cssText = 'display:flex; gap:6px; margin:4px 0 8px 0;';
+            bar.style.cssText = 'display:flex; flex-wrap:wrap; gap:6px; margin:4px 0 8px 0;';
+
             const applyBtn = document.createElement('button');
             applyBtn.type = 'button';
             applyBtn.className = 'coder-btn';
             applyBtn.innerHTML = '<i class="fa-solid fa-bolt" style="color:var(--accent-emerald);"></i> Apply to Editor';
             applyBtn.onclick = () => {
                 setEditorCode(codeEl.innerText || '');
-                if (window.showToast) window.showToast('Applied AI code to editor (click Save to write to PC)', 'success');
+                if (window.showToast) window.showToast('Applied AI code to editor', 'success');
             };
             bar.appendChild(applyBtn);
+
+            const createBtn = document.createElement('button');
+            createBtn.type = 'button';
+            createBtn.className = 'coder-btn';
+            createBtn.innerHTML = suggestedPath
+                ? `<i class="fa-solid fa-file-circle-plus" style="color:var(--accent-cyan);"></i> Create ${suggestedPath}`
+                : '<i class="fa-solid fa-file-circle-plus" style="color:var(--accent-cyan);"></i> Create New File...';
+            createBtn.onclick = async () => {
+                const targetPath = prompt('Approve & create file in opened PC folder:', suggestedPath || 'new_file.py');
+                if (!targetPath || !targetPath.trim()) return;
+                await createNamedCoderItem('file', targetPath.trim(), codeEl.innerText || '');
+            };
+            bar.appendChild(createBtn);
+
             pre.insertAdjacentElement('afterend', bar);
         });
     } catch (err) {
         out.textContent = `Error: ${err.message}`;
+    }
+}
+
+async function createNamedCoderItem(kind, rawRelPath, initialContent = '') {
+    const cleanRel = String(rawRelPath || '').trim().replace(/^[/\\]+/, '').replace(/\\/g, '/');
+    if (!cleanRel) return;
+    if (localBrowserDirHandle) {
+        try {
+            const parts = cleanRel.split('/').filter(Boolean);
+            let dir = localBrowserDirHandle;
+            for (let i = 0; i < parts.length - (kind === 'file' ? 1 : 0); i++) {
+                dir = await dir.getDirectoryHandle(parts[i], { create: true });
+            }
+            if (kind === 'file') {
+                const fh = await dir.getFileHandle(parts[parts.length - 1], { create: true });
+                if (initialContent && fh.createWritable) {
+                    const w = await fh.createWritable();
+                    await w.write(initialContent);
+                    await w.close();
+                }
+                localBrowserFileMap.set(cleanRel, fh);
+                coderFilesCache = Array.from(localBrowserFileMap.keys()).sort();
+                renderCoderTree(coderFilesCache);
+                await openCoderFile(cleanRel);
+            }
+            if (window.showToast) window.showToast(`Created ${kind}: ${cleanRel}`, 'success');
+            return;
+        } catch (err) {
+            if (window.showToast) window.showToast(`Create failed: ${err.message}`, 'error');
+            return;
+        }
+    }
+    const rawRoot = (document.getElementById('coderRootInput').value || '').trim();
+    const rootPath = coderActiveRoot || (rawRoot && !rawRoot.startsWith('PC:') ? rawRoot : '');
+    if (!rootPath) {
+        if (window.showToast) window.showToast('Open a PC folder first using PC or Open button.', 'warning');
+        return;
+    }
+    try {
+        const res = await fetch('/api/code/create', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            credentials: 'same-origin',
+            body: JSON.stringify({ path: cleanRel, root: rootPath, kind })
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
+        if (kind === 'file' && initialContent) {
+            await fetch('/api/code/save', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                credentials: 'same-origin',
+                body: JSON.stringify({ path: cleanRel, root: rootPath, content: initialContent })
+            });
+        }
+        await loadWorkspaceTree(rootPath);
+        if (kind === 'file') await openCoderFile(cleanRel);
+        if (window.showToast) window.showToast(`Created ${kind}: ${cleanRel}`, 'success');
+    } catch (err) {
+        if (window.showToast) window.showToast(err.message, 'error');
     }
 }
 
