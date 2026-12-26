@@ -306,7 +306,8 @@
             <input type="text" id="coderRootInput" placeholder="PC folder path (e.g. C:\Projects\App)" onkeydown="if(event.key==='Enter'){loadWorkspaceTree(this.value);}" style="flex:1; min-width:0; padding:6px 8px; font-size:11px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
             <button type="button" onclick="loadWorkspaceTree(document.getElementById('coderRootInput').value)" class="coder-btn" style="padding:5px 9px; font-size:11px;" title="Open folder path">Open</button>
         </div>
-        <input type="text" id="coderFileFilter" oninput="filterCoderFiles(this.value)" placeholder="Filter files..." style="width:100%; box-sizing:border-box; padding:6px 8px; margin-bottom:8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+        <input type="text" id="coderFileFilter" oninput="filterCoderFiles(this.value)" placeholder="Filter files..." style="width:100%; box-sizing:border-box; padding:6px 8px; margin-bottom:6px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:rgba(255,255,255,0.04); color:var(--text-main);">
+        <div id="coderRecentFolders" style="display:flex; flex-wrap:wrap; gap:4px; margin-bottom:8px;"></div>
         <div class="coder-tree" id="coderFileTree">Click <b>PC</b> or enter a folder path above to open a PC folder.</div>
     </div>
 
@@ -535,8 +536,9 @@ async function loadWorkspaceTree(customRoot = undefined) {
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || 'Could not load folder');
         coderFilesCache = data.files || [];
-        if (data.root && !document.getElementById('coderRootInput').value) {
-            document.getElementById('coderRootInput').placeholder = data.root;
+        if (data.root) {
+            saveRecentCoderFolder(data.root);
+            document.getElementById('coderRootInput').value = data.root;
         }
         renderCoderTree(coderFilesCache);
     } catch (err) {
@@ -1104,6 +1106,39 @@ function initCoderResizers() {
     }
 }
 
+function getRecentCoderFolders() {
+    try {
+        const raw = JSON.parse(localStorage.getItem('ajax_coder_recent_folders') || '[]');
+        return Array.isArray(raw) ? raw : [];
+    } catch (_) {
+        return [];
+    }
+}
+
+function saveRecentCoderFolder(folderPath) {
+    const p = String(folderPath || '').trim();
+    if (!p || p.startsWith('PC:')) return;
+    const list = [p, ...getRecentCoderFolders().filter(x => x.toLowerCase() !== p.toLowerCase())].slice(0, 6);
+    localStorage.setItem('ajax_coder_recent_folders', JSON.stringify(list));
+    localStorage.setItem('ajax_coder_last_folder', p);
+    renderRecentCoderFolders();
+}
+
+function renderRecentCoderFolders() {
+    const el = document.getElementById('coderRecentFolders');
+    if (!el) return;
+    const list = getRecentCoderFolders();
+    if (!list.length) {
+        el.innerHTML = '';
+        return;
+    }
+    el.innerHTML = list.map(p => {
+        const shortName = p.split(/[\\/]/).filter(Boolean).pop() || p;
+        const safe = p.replace(/\\/g, '\\\\').replace(/'/g, "\\'");
+        return `<button type="button" class="coder-btn" onclick="loadWorkspaceTree('${safe}')" style="padding:2px 7px; font-size:10.5px;" title="Open ${p}"><i class="fa-solid fa-clock-rotate-left" style="color:var(--accent-cyan); font-size:9.5px;"></i> ${shortName}</button>`;
+    }).join('');
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const ham = document.querySelector('.hamburger-btn');
     if (ham) {
@@ -1123,6 +1158,11 @@ document.addEventListener('DOMContentLoaded', () => {
     initMonacoIfAvailable();
     initCoderResizers();
     renderCoderTermTabs();
+    renderRecentCoderFolders();
+    const lastFolder = localStorage.getItem('ajax_coder_last_folder');
+    if (lastFolder) {
+        loadWorkspaceTree(lastFolder);
+    }
 });
 </script>
 {% endblock %}
