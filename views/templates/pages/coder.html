@@ -7,15 +7,70 @@
 {% block content %}
 <style>
 .coder-grid {
-    display: grid;
-    grid-template-columns: 240px 1fr 340px;
-    gap: 12px;
+    display: flex;
+    gap: 0;
     height: calc(100vh - 115px);
 }
-.coder-grid.explorer-hidden {
-    grid-template-columns: 1fr 340px;
+#coderExplorerPanel {
+    width: 240px;
+    min-width: 160px;
+    max-width: 480px;
+    flex-shrink: 0;
 }
-.coder-grid.explorer-hidden #coderExplorerPanel {
+#coderCenterPanel {
+    flex: 1;
+    min-width: 280px;
+}
+#coderRightPanel {
+    width: 340px;
+    min-width: 240px;
+    max-width: 560px;
+    flex-shrink: 0;
+}
+.coder-resizer-v {
+    width: 7px;
+    cursor: col-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    user-select: none;
+}
+.coder-resizer-v::after {
+    content: "";
+    width: 2px;
+    height: 36px;
+    border-radius: 2px;
+    background: rgba(148, 163, 184, 0.28);
+    transition: background 0.15s;
+}
+.coder-resizer-v:hover::after,
+.coder-resizer-v.dragging::after {
+    background: var(--accent-cyan);
+}
+.coder-resizer-h {
+    height: 8px;
+    cursor: row-resize;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+    user-select: none;
+}
+.coder-resizer-h::after {
+    content: "";
+    height: 2px;
+    width: 44px;
+    border-radius: 2px;
+    background: rgba(148, 163, 184, 0.28);
+    transition: background 0.15s;
+}
+.coder-resizer-h:hover::after,
+.coder-resizer-h.dragging::after {
+    background: var(--accent-cyan);
+}
+.coder-grid.explorer-hidden #coderExplorerPanel,
+.coder-grid.explorer-hidden #coderResizerLeft {
     display: none;
 }
 /* Hide main app sidebar in IDE by default; hamburger/close buttons toggle it */
@@ -122,8 +177,10 @@
     outline: none;
 }
 .coder-output {
-    margin-top: 8px;
-    max-height: 140px;
+    margin-top: 2px;
+    height: 140px;
+    min-height: 70px;
+    max-height: 420px;
     overflow-y: auto;
     background: rgba(7, 11, 20, 0.9);
     border: 1px solid var(--border-subtle);
@@ -226,7 +283,9 @@
     color: var(--accent-cyan);
 }
 @media (max-width: 980px) {
-    .coder-grid { grid-template-columns: 1fr; height: auto; }
+    .coder-grid { flex-direction: column; height: auto; gap: 10px; }
+    #coderExplorerPanel, #coderRightPanel { width: 100% !important; max-width: 100%; }
+    .coder-resizer-v, .coder-resizer-h { display: none; }
     .coder-editor-wrap { min-height: 300px; }
 }
 </style>
@@ -251,7 +310,9 @@
         <div class="coder-tree" id="coderFileTree">Click <b>PC</b> or enter a folder path above to open a PC folder.</div>
     </div>
 
-    <div class="glass-panel coder-panel">
+    <div class="coder-resizer-v" id="coderResizerLeft" title="Drag to resize Explorer"></div>
+
+    <div class="glass-panel coder-panel" id="coderCenterPanel">
         <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px; flex-wrap:wrap;">
             <div style="display:flex; align-items:center; gap:8px;">
                 <button type="button" class="coder-btn" id="coderToggleFilesBtn" onclick="toggleCoderExplorer()" title="Show / Hide Files Explorer">
@@ -278,6 +339,7 @@
         <div class="coder-editor-wrap" id="coderEditorContainer">
             <textarea id="coderFallbackEditor" class="coder-fallback-ta" spellcheck="false" oninput="scheduleCoderAutoSave()">print("Hello from AJAX AI Coding Workspace!")</textarea>
         </div>
+        <div class="coder-resizer-h" id="coderResizerBottom" title="Drag to resize Terminal/Output"></div>
         <div class="coder-output" id="coderOutputBox">Output will appear here...</div>
         <div style="display:flex; gap:6px; margin-top:8px; align-items:center;">
             <select id="coderShellSelect" style="padding:6px 8px; font-size:11.5px; border-radius:6px; border:1px solid var(--border-subtle); background:#0b111d; color:var(--accent-cyan);">
@@ -289,7 +351,9 @@
         </div>
     </div>
 
-    <div class="glass-panel coder-panel">
+    <div class="coder-resizer-v" id="coderResizerRight" title="Drag to resize AI Assistant"></div>
+
+    <div class="glass-panel coder-panel" id="coderRightPanel">
         <div style="font-size:12px; font-weight:700; margin-bottom:8px; color:var(--accent-cyan);">
             <i class="fa-solid fa-wand-magic-sparkles"></i> AI Coding Assistant
         </div>
@@ -798,6 +862,60 @@ async function askCoderAI(presetPrompt = '') {
     }
 }
 
+function initCoderResizers() {
+    const exp = document.getElementById('coderExplorerPanel');
+    const right = document.getElementById('coderRightPanel');
+    const outBox = document.getElementById('coderOutputBox');
+    const rLeft = document.getElementById('coderResizerLeft');
+    const rRight = document.getElementById('coderResizerRight');
+    const rBottom = document.getElementById('coderResizerBottom');
+
+    const savedExpW = localStorage.getItem('ajax_coder_exp_w');
+    const savedRightW = localStorage.getItem('ajax_coder_right_w');
+    const savedOutH = localStorage.getItem('ajax_coder_out_h');
+    if (exp && savedExpW) exp.style.width = savedExpW + 'px';
+    if (right && savedRightW) right.style.width = savedRightW + 'px';
+    if (outBox && savedOutH) outBox.style.height = savedOutH + 'px';
+
+    function bindDrag(handle, onMove, storageKey, readVal) {
+        if (!handle) return;
+        handle.addEventListener('mousedown', (e) => {
+            e.preventDefault();
+            handle.classList.add('dragging');
+            document.body.style.userSelect = 'none';
+            const startX = e.clientX;
+            const startY = e.clientY;
+            const baseVal = readVal();
+            const move = (ev) => onMove(ev.clientX - startX, ev.clientY - startY, baseVal);
+            const up = () => {
+                handle.classList.remove('dragging');
+                document.body.style.userSelect = '';
+                localStorage.setItem(storageKey, String(Math.round(readVal())));
+                window.removeEventListener('mousemove', move);
+                window.removeEventListener('mouseup', up);
+            };
+            window.addEventListener('mousemove', move);
+            window.addEventListener('mouseup', up);
+        });
+    }
+
+    if (rLeft && exp) {
+        bindDrag(rLeft, (dx, _dy, base) => {
+            exp.style.width = Math.min(480, Math.max(160, base + dx)) + 'px';
+        }, 'ajax_coder_exp_w', () => exp.getBoundingClientRect().width);
+    }
+    if (rRight && right) {
+        bindDrag(rRight, (dx, _dy, base) => {
+            right.style.width = Math.min(560, Math.max(240, base - dx)) + 'px';
+        }, 'ajax_coder_right_w', () => right.getBoundingClientRect().width);
+    }
+    if (rBottom && outBox) {
+        bindDrag(rBottom, (_dx, dy, base) => {
+            outBox.style.height = Math.min(420, Math.max(70, base - dy)) + 'px';
+        }, 'ajax_coder_out_h', () => outBox.getBoundingClientRect().height);
+    }
+}
+
 document.addEventListener('DOMContentLoaded', () => {
     const ham = document.querySelector('.hamburger-btn');
     if (ham) {
@@ -815,6 +933,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (grid) grid.classList.add('explorer-hidden');
     }
     initMonacoIfAvailable();
+    initCoderResizers();
 });
 </script>
 {% endblock %}
