@@ -156,137 +156,7 @@
     background: rgba(0, 242, 254, 0.12);
     color: var(--accent-cyan);
 }
-.coder-editor-wrap {
-    flex: 1;
-    min-height: 260px;
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    overflow: hidden;
-    position: relative;
-}
-.coder-fallback-ta {
-    width: 100%;
-    height: 100%;
-    background: #0b111d;
-    color: #e2e8f0;
-    border: none;
-    padding: 12px;
-    font-family: var(--font-mono);
-    font-size: 13px;
-    resize: none;
-    outline: none;
-}
-.coder-output {
-    margin-top: 2px;
-    height: 140px;
-    min-height: 70px;
-    max-height: 420px;
-    overflow-y: auto;
-    background: rgba(7, 11, 20, 0.9);
-    border: 1px solid var(--border-subtle);
-    border-radius: 8px;
-    padding: 8px 10px;
-    font-family: var(--font-mono);
-    font-size: 12px;
-    white-space: pre-wrap;
-}
-.coder-btn {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--border-subtle);
-    color: var(--text-main);
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 5px 9px;
-    border-radius: 7px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    transition: all 0.18s ease;
-    white-space: nowrap;
-}
-.coder-btn:hover {
-    background: rgba(0, 242, 254, 0.12);
-    border-color: rgba(0, 242, 254, 0.4);
-    color: var(--accent-cyan);
-}
-.coder-tabs {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    margin-bottom: 6px;
-    min-height: 26px;
-}
-.coder-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    border-radius: 6px;
-    border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: var(--text-muted);
-    cursor: pointer;
-    white-space: nowrap;
-}
-.coder-tab.active {
-    border-color: rgba(0, 242, 254, 0.45);
-    background: rgba(0, 242, 254, 0.12);
-    color: var(--accent-cyan);
-}
-.coder-btn {
-    background: rgba(255, 255, 255, 0.06);
-    border: 1px solid var(--border-subtle);
-    color: var(--text-main);
-    font-size: 11.5px;
-    font-weight: 600;
-    padding: 5px 9px;
-    border-radius: 7px;
-    cursor: pointer;
-    display: inline-flex;
-    align-items: center;
-    gap: 5px;
-    transition: all 0.18s ease;
-    white-space: nowrap;
-}
-.coder-btn:hover {
-    background: rgba(0, 242, 254, 0.12);
-    border-color: rgba(0, 242, 254, 0.4);
-    color: var(--accent-cyan);
-}
-.coder-tabs {
-    display: flex;
-    gap: 4px;
-    overflow-x: auto;
-    margin-bottom: 6px;
-    min-height: 26px;
-}
-.coder-tab {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 3px 8px;
-    font-size: 11px;
-    font-family: var(--font-mono);
-    border-radius: 6px;
-    border: 1px solid var(--border-subtle);
-    background: rgba(255, 255, 255, 0.04);
-    color: var(--text-muted);
-    cursor: pointer;
-    white-space: nowrap;
-}
-.coder-tab.active {
-    border-color: rgba(0, 242, 254, 0.45);
-    background: rgba(0, 242, 254, 0.12);
-    color: var(--accent-cyan);
-}
-@media (max-width: 980px) {
-    .coder-grid { flex-direction: column; height: auto; gap: 10px; }
-    #coderExplorerPanel, #coderRightPanel { width: 100% !important; max-width: 100%; }
-    .coder-resizer-v, .coder-resizer-h { display: none; }
-    .coder-editor-wrap { min-height: 300px; }
+.coder-editor-wrap { min-height: 300px; }
 }
 </style>
 
@@ -516,13 +386,43 @@ function initMonacoIfAvailable() {
                 language: 'python',
                 theme: document.body.classList.contains('light-theme') ? 'vs' : 'vs-dark',
                 automaticLayout: true,
-                minimap: { enabled: false },
-                fontSize: 13
+                minimap: { enabled: true },
+                fontSize: 13,
+                folding: true,
+                bracketPairColorization: { enabled: true },
+                guides: { bracketPairs: true, indentation: true },
+                smoothScrolling: true,
+                cursorBlinking: 'smooth',
+                cursorSmoothCaretAnimation: 'on',
+                stickyScroll: { enabled: true },
+                renderWhitespace: 'selection'
             });
             monacoEditorInstance.onDidChangeModelContent(() => { scheduleCoderAutoSave(); });
         });
     } catch (_) {}
 }
+
+// Sync Monaco theme when app theme changes
+(function() {
+    const observer = new MutationObserver(() => {
+        if (monacoEditorInstance && window.monaco) {
+            const isLight = document.body.classList.contains('light-theme');
+            monaco.editor.setTheme(isLight ? 'vs' : 'vs-dark');
+        }
+    });
+    observer.observe(document.body, { attributes: true, attributeFilter: ['class'] });
+})();
+
+// Keyboard shortcuts
+document.addEventListener('keydown', (e) => {
+    const ctrl = e.ctrlKey || e.metaKey;
+    if (ctrl && e.key === 's') { e.preventDefault(); saveActiveCoderFile(false); }
+    if (ctrl && e.key === 'p') { e.preventDefault(); const inp = document.getElementById('coderFileFilter'); if (inp) { inp.focus(); inp.select(); } }
+    if (ctrl && e.key === '`') { e.preventDefault(); const term = document.getElementById('coderTermInput'); if (term) term.focus(); }
+    if (ctrl && e.key === 'b') { e.preventDefault(); toggleCoderExplorer(); }
+    if (e.key === 'F5') { e.preventDefault(); runCoderPython(); }
+    if (ctrl && e.shiftKey && e.key === 'P') { e.preventDefault(); if (window.showToast) window.showToast('Command palette coming soon', 'info'); }
+});
 
 async function loadWorkspaceTree(customRoot = undefined) {
     const tree = document.getElementById('coderFileTree');
@@ -710,7 +610,7 @@ async function openCoderFile(relPath) {
         if (activeCoderTabPath && openCoderTabs.has(activeCoderTabPath)) {
             openCoderTabs.get(activeCoderTabPath).content = getEditorCode();
         }
-        openCoderTabs.set(relPath, { content, lang });
+        openCoderTabs.set(relPath, { content, lang, dirty: false });
         activeCoderTabPath = relPath;
         renderCoderTabs();
         setEditorCode(content, lang);
@@ -725,8 +625,10 @@ function renderCoderTabs() {
     bar.innerHTML = Array.from(openCoderTabs.keys()).map(p => {
         const name = p.split('/').pop();
         const safe = p.replace(/\\/g, '/').replace(/'/g, "\\'");
+        const tab = openCoderTabs.get(p);
+        const dirty = (tab && tab.dirty) ? '<span style="color:var(--accent-amber);margin-right:2px;">●</span>' : '';
         return `<span class="coder-tab ${p === activeCoderTabPath ? 'active' : ''}" onclick="switchCoderTab('${safe}')" title="${p}">
-            <span>${name}</span>
+            ${dirty}<span>${name}</span>
             <span onclick="closeCoderTab('${safe}', event)" style="opacity:0.7; margin-left:2px;">×</span>
         </span>`;
     }).join('');
@@ -746,6 +648,8 @@ function switchCoderTab(relPath) {
 
 function closeCoderTab(relPath, event) {
     if (event) event.stopPropagation();
+    const _tab = openCoderTabs.get(relPath);
+    if (_tab && _tab.dirty && !confirm('"' + relPath + '" has unsaved changes. Close anyway?')) return;
     openCoderTabs.delete(relPath);
     if (activeCoderTabPath === relPath) {
         const next = Array.from(openCoderTabs.keys()).pop();
@@ -770,6 +674,7 @@ async function saveActiveCoderFile(silent = false) {
                 await writable.write(content);
                 await writable.close();
                 if (window.showToast && !silent) window.showToast(`Saved ${relPath} to PC`, 'success');
+                if (openCoderTabs.has(relPath)) { openCoderTabs.get(relPath).dirty = false; renderCoderTabs(); }
                 return;
             }
         }
@@ -786,6 +691,7 @@ async function saveActiveCoderFile(silent = false) {
         const data = await res.json();
         if (!res.ok) throw new Error(data.detail || `HTTP ${res.status}`);
         if (window.showToast && !silent) window.showToast(`Saved ${relPath} (${data.bytes} bytes)`, 'success');
+        if (openCoderTabs.has(relPath)) { openCoderTabs.get(relPath).dirty = false; renderCoderTabs(); }
     } catch (err) {
         if (window.showToast && !silent) window.showToast(`Save failed: ${err.message}`, 'error');
     }
